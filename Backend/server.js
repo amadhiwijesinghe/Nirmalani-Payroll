@@ -105,7 +105,33 @@ function verifyToken(req, res, next) {
   }
 }
 
-
+async function logActivity({
+  userId,
+  username,
+  action,
+  module,
+  recordId = null,
+  description,
+  oldValues = null,
+  newValues = null
+}) {
+  await db.promise().execute(
+    `INSERT INTO activity_logs
+     (user_id, username, action, module, record_id,
+      description, old_values, new_values)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      userId,
+      username,
+      action,
+      module,
+      recordId,
+      description,
+      oldValues ? JSON.stringify(oldValues) : null,
+      newValues ? JSON.stringify(newValues) : null
+    ]
+  );
+}
 
 async function verifyAdmin(req, res, next) {
   try {
@@ -5232,55 +5258,131 @@ app.get("/attendance-register", verifyToken, async (req, res) => {
 });
 
 // SAVE MONTHLY ATTENDANCE
+// SAVE MONTHLY ATTENDANCE
 app.post("/attendance-register", verifyToken, async (req, res) => {
 
-    try {
+  try {
 
-        const attendance = req.body;
+    const attendance = req.body;
 
-        for (const row of attendance) {
+    if (!Array.isArray(attendance)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance data."
+      });
+    }
 
-            await db.promise().query(
-                `
-                INSERT INTO attendance_register
-                (
-                    worker_id,
-                    worker_type,
-                    attendance_date,
-                    plantation,
-                    is_present,
-                    attendance_value
-                )
-                VALUES (?, ?, ?, ?, ?, ?)
+    const oldValues = [];
+    const newValues = [];
 
-                ON DUPLICATE KEY UPDATE
-                    is_present = VALUES(is_present),
-                    attendance_value = VALUES(attendance_value)
-                `,
-                [
-                  row.worker_id,
-                  row.worker_type,
-                  row.attendance_date,
-                  row.plantation,
-                  row.is_present,
-                  row.attendance_value
-              ]
-            );
+    for (const row of attendance) {
 
-        }
+      // Capture the previous attendance value
+      const [existing] = await db.promise().query(
+        `
+        SELECT is_present, attendance_value
+        FROM attendance_register
+        WHERE worker_id = ?
+        AND worker_type = ?
+        AND attendance_date = ?
+        AND plantation = ?
+        LIMIT 1
+        `,
+        [
+          row.worker_id,
+          row.worker_type,
+          row.attendance_date,
+          row.plantation
+        ]
+      );
 
-        res.json({
-            success: true,
-            message: "Attendance Saved Successfully"
-        });
+      oldValues.push({
+        worker_id: row.worker_id,
+        worker_type: row.worker_type,
+        attendance_date: row.attendance_date,
+        previous: existing.length > 0
+          ? {
+              is_present: existing[0].is_present,
+              attendance_value: existing[0].attendance_value
+            }
+          : null
+      });
 
-    } catch (err) {
+      // Save attendance using your existing query
+      await db.promise().query(
+        `
+        INSERT INTO attendance_register
+        (
+          worker_id,
+          worker_type,
+          attendance_date,
+          plantation,
+          is_present,
+          attendance_value
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
 
-        console.log(err);
+        ON DUPLICATE KEY UPDATE
+          is_present = VALUES(is_present),
+          attendance_value = VALUES(attendance_value)
+        `,
+        [
+          row.worker_id,
+          row.worker_type,
+          row.attendance_date,
+          row.plantation,
+          row.is_present,
+          row.attendance_value
+        ]
+      );
 
-        res.status(500).json(err);
+      newValues.push({
+        worker_id: row.worker_id,
+        worker_type: row.worker_type,
+        attendance_date: row.attendance_date,
+        is_present: row.is_present,
+        attendance_value: row.attendance_value
+      });
 
     }
+
+    // Record one activity for the entire bulk save
+    try {
+
+      if (attendance.length > 0) {
+
+        const plantation = attendance[0].plantation;
+
+        await logActivity({
+          userId: req.user.id,
+          username: req.user.username,
+          action: "UPDATE",
+          module: "Attendance Register",
+          description: `${attendance.length} attendance records saved for ${plantation}`,
+          oldValues,
+          newValues
+        });
+
+      }
+
+    } catch (logError) {
+
+      console.error("Attendance activity logging error:", logError);
+
+    }
+
+    res.json({
+      success: true,
+      message: "Attendance Saved Successfully"
+    });
+
+  } catch (err) {
+
+    console.log(err);
+
+    res.status(500).json(err);
+
+  }
 
 });
 
