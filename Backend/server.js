@@ -133,6 +133,14 @@ async function logActivity({
   );
 }
 
+async function safeLogActivity(data) {
+  try {
+    await logActivity(data);
+  } catch (error) {
+    console.error("Activity logging failed:", error);
+  }
+}
+
 async function verifyAdmin(req, res, next) {
   try {
     if (!req.user || req.user.role !== "admin") {
@@ -488,6 +496,15 @@ app.post("/reset-staff-password", async (req, res) => {
       });
     }
 
+    await safeLogActivity({
+      userId: users[0].id,
+      username,
+      action: "RESET_PASSWORD",
+      module: "Staff Management",
+      recordId: users[0].id,
+      description: `Staff member reset their password`
+    });
+
     return res.json({
       success: true,
       message: "Password updated. You can now log in.",
@@ -562,6 +579,15 @@ app.put(
         });
       }
 
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "APPROVE",
+        module: "Staff Management",
+        recordId: userId,
+        description: `Approved staff account ID: ${userId}`
+      });
+
       return res.json({
         success: true,
         message: "Staff account approved successfully.",
@@ -609,6 +635,15 @@ app.put(
         });
       }
 
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "REJECT",
+        module: "Staff Management",
+        recordId: userId,
+        description: `Rejected staff account ID: ${userId}`
+      });
+
       return res.json({
         success: true,
         message: "Staff registration rejected.",
@@ -655,6 +690,15 @@ app.put(
           message: "Active staff account not found.",
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DEACTIVATE",
+        module: "Staff Management",
+        recordId: userId,
+        description: `Deactivated staff account ID: ${userId}`
+      });
 
       return res.json({
         success: true,
@@ -810,7 +854,7 @@ app.post("/employees", verifyToken, (req, res) => {
      (name, memberid, NIC, basic_salary, plantation)
      VALUES (?, ?, ?, ?, ?)`,
     [name, memberid, NIC, basic_salary, plantation],
-    (err, result) => {
+    async (err, result) => {
       if (err) {
         console.error("Add employee error:", err.message);
         return res.status(500).json({
@@ -818,6 +862,14 @@ app.post("/employees", verifyToken, (req, res) => {
           message: "Unable to add employee."
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Employees",
+        description: `Added employee: ${name} (Member ID: ${memberid})`,
+      });
 
       res.json(result);
     }
@@ -832,7 +884,7 @@ app.put("/employees/:id", verifyToken, (req, res) => {
      SET name = ?, memberid = ?, NIC = ?, basic_salary = ?
      WHERE id = ?`,
     [name, memberid, NIC, basic_salary, req.params.id],
-    (err, result) => {
+    async (err, result) => {
       if (err) {
         console.error("Update employee error:", err.message);
         return res.status(500).json({
@@ -840,6 +892,14 @@ app.put("/employees/:id", verifyToken, (req, res) => {
           message: "Unable to update employee."
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Employees",
+        description: `Updated employee: ${name} (Member ID: ${memberid})`,
+      });
 
       res.json(result);
     }
@@ -850,7 +910,7 @@ app.delete("/employees/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM employees WHERE memberid = ?",
     [req.params.id],
-    (err, result) => {
+    async (err, result) => {
       if (err) {
         console.error("Delete employee error:", err.message);
         return res.status(500).json({
@@ -858,6 +918,14 @@ app.delete("/employees/:id", verifyToken, (req, res) => {
           message: "Unable to delete employee."
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Employees",
+        description: `Deleted employee with Member ID: ${req.params.id}`,
+      });
 
       res.json({ success: true });
     }
@@ -879,8 +947,17 @@ app.post("/attendance", verifyToken, (req, res) => {
       plantation = VALUES(plantation)
   `;
 
-  db.query(sql, [memberid, date, present, month, plantation], (err, result) => {
+  db.query(sql, [memberid, date, present, month, plantation], async (err, result) => {
     if (err) return res.status(500).send(err);
+
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "CREATE/UPDATE",
+      module: "Employee Attendance",
+      description: `Saved attendance for employee Member ID: ${memberid}, Date: ${date}, Present: ${present}, Plantation: ${plantation}`
+    });
+
     res.send("Saved");
   });
 });
@@ -938,6 +1015,15 @@ app.post("/allowance", verifyToken, (req, res) => {
       if (err) {
         return res.status(500).json(err);
       }
+
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Employee Allowance",
+        recordId: result.insertId,
+        description: `Added allowance for Member ID: ${memberid}, Month: ${month}, Amount: ${amount}, Plantation: ${plantation}`
+      });
 
       res.send("Allowance Saved");
 
@@ -1091,12 +1177,20 @@ app.post("/plantation-workers", verifyToken, async (req, res) => {
   db.query(
     "INSERT INTO plantation_workers (name, epf_no, plantation) VALUES (?, ?, ?)",
     [name, epf_no, plantation],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).send(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Plantation Workers",
+        description: `Added plantation worker: ${name} (EPF No: ${epf_no}, Plantation: ${plantation})`,
+      });
 
       res.json({
         success: true,
@@ -1114,12 +1208,20 @@ app.put("/plantation-workers/:id", verifyToken, async (req, res) => {
   db.query(
     "UPDATE plantation_workers SET name=?, epf_no=? WHERE id=?",
     [name, epf_no, req.params.id],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Plantation Workers",
+        description: `Updated plantation worker: ${name} (EPF No: ${epf_no})`,
+      });
 
       res.json({
         success: true,
@@ -1148,7 +1250,7 @@ app.delete("/plantation-workers/:id", verifyToken, async (req, res) => {
     await connection.beginTransaction();
 
     const [worker] = await connection.execute(
-      "SELECT id FROM plantation_workers WHERE id = ? FOR UPDATE",
+      "SELECT id, name, epf_no, plantation FROM plantation_workers WHERE id = ? FOR UPDATE",
       [workerId]
     );
 
@@ -1195,6 +1297,14 @@ app.delete("/plantation-workers/:id", verifyToken, async (req, res) => {
 
     await connection.commit();
 
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "DELETE",
+      module: "Plantation Workers",
+      description: `Deleted plantation worker: ${worker[0].name} (EPF No: ${worker[0].epf_no}, Plantation: ${worker[0].plantation})`,
+    });
+
     return res.json({
       success: true,
       message: "Plantation worker deleted successfully"
@@ -1238,18 +1348,29 @@ app.patch("/plantation-workers/:id/status", verifyToken, async (req, res) => {
     );
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Worker not found or status unchanged"
-      });
-    }
+  return res.status(404).json({
+    success: false,
+    message: "Worker not found or status unchanged"
+  });
+}
 
-    res.json({
-      success: true,
-      message: Number(status) === 1
-        ? "Worker reactivated successfully"
-        : "Worker deactivated successfully"
-    });
+  await safeLogActivity({
+    userId: req.user.id,
+    username: req.user.username,
+    action: Number(status) === 1 ? "ACTIVATE" : "DEACTIVATE",
+    module: "Plantation Workers",
+    recordId: workerId,
+    description: Number(status) === 1
+      ? `Reactivated plantation worker ID: ${workerId}`
+      : `Deactivated plantation worker ID: ${workerId}`
+  });
+
+  res.json({
+    success: true,
+    message: Number(status) === 1
+      ? "Worker reactivated successfully"
+      : "Worker deactivated successfully"
+  });
 
   } catch (err) {
     console.error("Plantation worker status error:", err);
@@ -1289,13 +1410,20 @@ app.post("/plantation-allowance", verifyToken, (req, res) => {
       month,
       allowance
     ],
-    (err) => {
+    async (err) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
 
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Plantation Allowance",
+        description: `Saved allowance for worker ID ${worker_id}, month ${month}`,
+      });
       res.json({
         success: true,
         message: "Allowance Saved"
@@ -1468,12 +1596,20 @@ app.delete("/plantation-attendance", verifyToken, (req, res) => {
       db.query(
         deleteAllowance,
         [worker_id, month],
-        (err2) => {
+        async (err2) => {
 
           if (err2) {
             console.log(err2);
             return res.status(500).json(err2);
           }
+
+          await safeLogActivity({
+            userId: req.user.id,
+            username: req.user.username,
+            action: "DELETE",
+            module: "Plantation Payroll",
+            description: `Deleted plantation payroll attendance and allowance for worker ID ${worker_id}, month ${month}`,
+          });
 
           res.json({
             success: true,
@@ -1678,12 +1814,20 @@ app.put("/payroll-settings", verifyToken, (req, res) => {
       rubber_bonus_start_kg,
       plantation
     ],
-    (err) => {
+    async (err) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Payroll Settings",
+        description: `Updated payroll settings for ${plantation}. Daily rate: ${daily_rate}, Temporary rate: ${temporary_rate}, Rubber bonus rate: ${rubber_bonus_rate}, Rubber minimum KG: ${rubber_minimum_kg}, Rubber bonus start KG: ${rubber_bonus_start_kg}`,
+      });
 
       res.json({
         success: true,
@@ -1739,12 +1883,20 @@ app.delete("/attendance-register/:id", verifyToken, (req, res) => {
     WHERE id = ?
     `,
     [id],
-    (err) => {
+    async (err) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Attendance Register",
+        description: `Deleted plantation attendance record ID ${id}`,
+      });
 
       res.json({
         success: true
@@ -1931,12 +2083,20 @@ app.post("/rubber-tappers", verifyToken, (req, res) => {
   db.query(
     "INSERT INTO rubber_tappers (name, plantation, worker_category, epf_no, epf_enabled) VALUES (?, ?, ?, ?, ?)",
     [name, plantation, worker_category, epf_no, epf_enabled],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log("SQL ERROR:", err);
         return res.status(500).send(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Rubber Tappers",
+        description: `Added rubber tapper: ${name} (EPF No: ${epf_no || "N/A"}, Plantation: ${plantation}, Category: ${worker_category})`,
+      });
 
       res.json({
         success: true,
@@ -1988,7 +2148,7 @@ app.post("/rubber-attendance-register", verifyToken, async (req, res) => {
       drc,
       kg
     ],
-    (err) => {
+    async (err) => {
 
       if (err) {
 
@@ -2005,6 +2165,14 @@ app.post("/rubber-attendance-register", verifyToken, async (req, res) => {
         return res.status(500).json(err);
 
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Rubber Attendance",
+        description: `Saved rubber attendance for worker ID ${worker_id} on ${attendance_date} at ${plantation}. Attendance: ${attendance_value}, KG: ${kg}`,
+      });
 
       res.json({
         success: true
@@ -2097,12 +2265,20 @@ app.delete("/rubber-attendance-register/:id", verifyToken, (req, res) => {
                     AND attendance_date=?
                     `,
                     [worker_id, attendance_date],
-                    (err2) => {
+                    async (err2) => {
 
                         if (err2) {
                             console.log(err2);
                             return res.status(500).json(err2);
                         }
+
+                          await safeLogActivity({
+                            userId: req.user.id,
+                            username: req.user.username,
+                            action: "DELETE",
+                            module: "Rubber Attendance",
+                            description: `Deleted rubber attendance for worker ID ${worker_id} on ${attendance_date}. Attendance record ID: ${id}`,
+                        });
 
                         res.json({
                             success: true
@@ -2140,10 +2316,18 @@ app.post("/rubber-allowance", verifyToken, (req,res)=>{
     db.query(
         sql,
         [worker_id,month,allowance],
-        (err)=>{
+        async (err)=>{
 
             if(err)
                 return res.status(500).json(err);
+
+              await safeLogActivity({
+                userId: req.user.id,
+                username: req.user.username,
+                action: "UPDATE",
+                module: "Rubber Allowance",
+                description: `Saved rubber allowance for worker ID ${worker_id}, month ${month}. Amount: ${allowance}`,
+            });
 
             res.json({
                 success:true
@@ -2893,7 +3077,7 @@ app.post("/tea-collection", verifyToken, (req, res) => {
   db.query(
     sql,
     [workerValue, date, kg, plantation],
-    (err, result) => {
+    async (err, result) => {
       if (err) {
         console.log("Tea Collection Add Error:", err);
 
@@ -2902,6 +3086,14 @@ app.post("/tea-collection", verifyToken, (req, res) => {
           error: err
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Tea Collection",
+        description: `Added tea collection: ${kg} kg for ${plantation} on ${date}`,
+      });
 
       res.json({
         success: true,
@@ -2953,12 +3145,20 @@ app.put("/tea-collection/:id", verifyToken, (req, res) => {
   db.query(
     "UPDATE tea_collection SET kg = ? WHERE id = ?",
     [kg, id],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Tea Collection",
+        description: `Updated tea collection record ID ${id}. New quantity: ${kg} kg`,
+      });
 
       res.json({
         success: true,
@@ -2976,12 +3176,20 @@ app.delete("/tea-collection/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM tea_collection WHERE id = ?",
     [id],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Tea Collection",
+        description: `Deleted tea collection record ID ${id}`,
+      });
 
       res.json({
         success: true,
@@ -3018,11 +3226,19 @@ app.post("/tea-distribution", verifyToken, (req,res)=>{
       kg,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Tea Distribution",
+        description: `Distributed ${kg} kg of tea to ${company} from ${plantation} on ${distribution_date}`,
+      });
 
       res.json(result);
     }
@@ -3108,11 +3324,20 @@ app.post("/cinnamon-workers", verifyToken, (req, res) => {
                 return res.status(500).json(err);
             }
 
-            res.json({
-                success: true,
-                id: result.insertId,
-                message: "Cinnamon Worker added"
-            });
+            safeLogActivity({
+              userId: req.user.id,
+              username: req.user.username,
+              action: "CREATE",
+              module: "Cinnamon Workers",
+              recordId: result.insertId,
+              description: `Added cinnamon worker: ${name.trim()}, Plantation: ${plantation}`
+          });
+
+          res.json({
+              success: true,
+              id: result.insertId,
+              message: "Cinnamon Worker added"
+          });
         }
     );
 });
@@ -3144,10 +3369,19 @@ app.put("/cinnamon-workers/:id", verifyToken, (req, res) => {
                 return res.status(500).json(err);
             }
 
-            res.json({
-                success: true,
-                message: "Cinnamon Worker updated"
-            });
+            safeLogActivity({
+              userId: req.user.id,
+              username: req.user.username,
+              action: "UPDATE",
+              module: "Cinnamon Workers",
+              recordId: req.params.id,
+              description: `Updated cinnamon worker name to: ${name.trim()}`
+          });
+
+          res.json({
+              success: true,
+              message: "Cinnamon Worker updated"
+          });
         }
     );
 });
@@ -3170,10 +3404,19 @@ app.delete("/cinnamon-workers/:id", verifyToken, (req, res) => {
                 return res.status(500).json(err);
             }
 
-            res.json({
-                success: true,
-                message: "Cinnamon Worker deleted"
-            });
+            safeLogActivity({
+              userId: req.user.id,
+              username: req.user.username,
+              action: "DELETE",
+              module: "Cinnamon Workers",
+              recordId: req.params.id,
+              description: `Deleted cinnamon worker ID: ${req.params.id}`
+          });
+
+          res.json({
+              success: true,
+              message: "Cinnamon Worker deleted"
+          });
         }
     );
 });
@@ -3229,6 +3472,15 @@ app.post("/cinnamon-collection", verifyToken, (req, res) => {
 
         return res.status(500).json(err);
       }
+
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Cinnamon Collection",
+        recordId: result.insertId,
+        description: `Added cinnamon collection for Worker ID: ${worker_id}, Date: ${date}, Sticks: ${sticks}, Plantation: ${plantation}`
+      });
 
       res.json({
         success: true,
@@ -3312,6 +3564,15 @@ app.put("/cinnamon-collection/:id", verifyToken, (req, res) => {
         return res.status(500).json(err);
       }
 
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Cinnamon Collection",
+        recordId: req.params.id,
+        description: `Updated cinnamon collection ID: ${req.params.id}, Date: ${date}, Sticks: ${sticks}`
+      });
+
       res.json({
         success: true,
         message: "Cinnamon Collection Updated"
@@ -3340,6 +3601,15 @@ app.delete("/cinnamon-collection/:id", verifyToken, (req, res) => {
         console.log("Cinnamon Collection Delete Error:", err);
         return res.status(500).json(err);
       }
+
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Cinnamon Collection",
+        recordId: req.params.id,
+        description: `Deleted cinnamon collection ID: ${req.params.id}`
+      });
 
       res.json({
         success: true,
@@ -3450,6 +3720,15 @@ app.post("/cinnamon-warehouse", verifyToken, (req, res) => {
         return res.status(500).json(err);
       }
 
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Cinnamon Warehouse",
+        recordId: result.insertId,
+        description: `Added warehouse entry for Worker ID: ${worker_id}, Date: ${transaction_date}, Weight: ${weight || 0}, Bundles: ${bundles || 0}, Plantation: ${plantation}`
+      });
+
       res.json({
         success: true,
         id: result.insertId,
@@ -3498,6 +3777,15 @@ app.put("/cinnamon-warehouse/:id", verifyToken, (req, res) => {
         return res.status(500).json(err);
       }
 
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Cinnamon Warehouse",
+        recordId: req.params.id,
+        description: `Updated cinnamon warehouse entry ID: ${req.params.id}, Date: ${transaction_date}, Weight: ${weight || 0}, Bundles: ${bundles || 0}, Sticks per Bundle: ${sticks_per_bundle || 0}`
+      });
+
       res.json({
         success: true,
         message: "Cinnamon Warehouse updated"
@@ -3526,6 +3814,15 @@ app.delete("/cinnamon-warehouse/:id", verifyToken, (req, res) => {
         console.log("Cinnamon Warehouse Delete Error:", err);
         return res.status(500).json(err);
       }
+
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Cinnamon Warehouse",
+        recordId: req.params.id,
+        description: `Deleted cinnamon warehouse entry ID: ${req.params.id}`
+      });
 
       res.json({
         success: true,
@@ -3569,10 +3866,20 @@ app.post("/cinnamon-kota-ura", verifyToken, (req, res) => {
         return res.status(500).json(err);
       }
 
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Cinnamon Kota Ura",
+        recordId: result.insertId,
+        description: `Added Kota Ura entry. Date: ${date}, Quantity: ${quantity}, Plantation: ${plantation}`
+      });
+
       res.json({
         success: true,
         message: "කෝට උර Saved"
       });
+
     }
   );
 });
@@ -3635,10 +3942,20 @@ app.post("/cinnamon-deposit", verifyToken, (req, res) => {
         return res.status(500).json(err);
       }
 
+      safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Cinnamon Deposit",
+        recordId: result.insertId,
+        description: `Added cinnamon deposit. Date: ${date}, Quantity: ${quantity}, Plantation: ${plantation}`
+      });
+
       res.json({
         success: true,
         message: "Deposit Saved"
       });
+
     }
   );
 });
@@ -3697,12 +4014,20 @@ app.post("/rubber-dispatch", verifyToken, (req, res) => {
       date,
       plantation
     ],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Rubber Dispatch",
+        description: `Added rubber dispatch of ${liters_sent} liters for ${plantation} on ${date}`,
+      });
 
       res.json({
         success: true,
@@ -3745,12 +4070,20 @@ app.delete("/rubber-dispatch/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM rubber_dispatch WHERE id = ?",
     [id],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "DELETE",
+      module: "Rubber Dispatch",
+      description: `Deleted rubber dispatch record ID ${id}`,
+    });
 
       res.json({
         success: true,
@@ -3817,12 +4150,20 @@ app.post("/rubber-collection", verifyToken, (req, res) => {
       date,
       plantation
     ],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Rubber Collection",
+        description: `Added ${liters_collected} liters of rubber collection for ${plantation} on ${date}`,
+      });
 
       res.json({
         success: true,
@@ -3882,12 +4223,20 @@ app.post("/ottapalu", verifyToken, (req, res) => {
       collection_date,
       plantation
     ],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Ottapalu Collection",
+        description: `Added ${quantity} kg of Ottapalu for ${plantation} on ${collection_date}`,
+      });
 
       res.json({
         success: true,
@@ -3951,11 +4300,19 @@ app.post("/coconut-collection", verifyToken, (req, res) => {
       quantity,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Coconut Collection",
+        description: `Added ${quantity} coconuts for ${plantation} on ${collection_date}`,
+      });
 
       res.json({
         success:true
@@ -4008,7 +4365,7 @@ app.put("/coconut-collection/:id", verifyToken, (req, res) => {
      SET collection_date = ?, quantity = ?
      WHERE id = ?`,
     [collection_date, quantity, req.params.id],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log("Coconut Collection Update Error:", err);
@@ -4021,6 +4378,14 @@ app.put("/coconut-collection/:id", verifyToken, (req, res) => {
           message: "Collection record not found"
         });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Coconut Collection",
+        description: `Updated coconut collection record ID ${req.params.id}: quantity ${quantity}, date ${collection_date}`,
+      });
 
       res.json({
         success: true,
@@ -4039,11 +4404,19 @@ app.delete("/coconut-collection/:id", verifyToken, (req, res) => {
     WHERE id=?
     `,
     [req.params.id],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Coconut Collection",
+        description: `Deleted coconut collection record ID ${req.params.id}`,
+      });
 
       res.json({
         success:true
@@ -4081,11 +4454,19 @@ app.post("/coconut-sales", verifyToken, (req, res) => {
       price,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Coconut Sales",
+        description: `Recorded coconut sale: ${quantity_sold} coconuts for ${plantation} at ${price}`,
+      });
 
       res.json({ success:true });
 
@@ -4125,12 +4506,20 @@ app.put("/coconut-sales/:id", verifyToken, (req, res) => {
   db.query(
     "UPDATE coconut_sales SET sale_date=?, quantity_sold=?, price=? WHERE id=?",
     [sale_date, quantity_sold, price, id],
-    (err, result) => {
+    async (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
 
       if (result.affectedRows === 0) {
         return res.status(404).json({ message: "Sale record not found" });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Coconut Sales",
+        description: `Updated coconut sale record ID ${id}: quantity ${quantity_sold}, price ${price}, date ${sale_date}`,
+      });
 
       res.json({ message: "Coconut sale updated successfully" });
     }
@@ -4144,12 +4533,20 @@ app.delete("/coconut-sales/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM coconut_sales WHERE id=?",
     [id],
-    (err, result) => {
+    async (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
 
       if (result.affectedRows === 0) {
         return res.status(404).json({ message: "Sale record not found" });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Coconut Sales",
+        description: `Deleted coconut sale record ID ${id}`,
+      });
 
       res.json({ message: "Coconut sale deleted successfully" });
     }
@@ -4183,11 +4580,19 @@ app.post("/coconut-free-giving", verifyToken, (req, res) => {
       note,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Coconut Free Giving",
+        description: `Recorded coconut free giving: ${quantity} coconuts for ${plantation}`
+      });
 
       res.json({ success:true });
 
@@ -4227,12 +4632,20 @@ app.put("/coconut-free-giving/:id", verifyToken, (req, res) => {
   db.query(
     "UPDATE coconut_free_giving SET free_date=?, quantity=?, note=? WHERE id=?",
     [free_date, quantity, note, id],
-    (err, result) => {
+    async (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
 
       if (result.affectedRows === 0) {
         return res.status(404).json({ message: "Free giving record not found" });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Coconut Free Giving",
+        description: `Updated coconut free giving record ID: ${id}, quantity: ${quantity}`
+      });
 
       res.json({ message: "Free giving record updated successfully" });
     }
@@ -4246,12 +4659,20 @@ app.delete("/coconut-free-giving/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM coconut_free_giving WHERE id=?",
     [id],
-    (err, result) => {
+    async (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
 
       if (result.affectedRows === 0) {
         return res.status(404).json({ message: "Free giving record not found" });
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Coconut Free Giving",
+        description: `Deleted coconut free giving record ID: ${id}`
+      });
 
       res.json({ message: "Free giving record deleted successfully" });
     }
@@ -4284,11 +4705,19 @@ app.post("/paddy-collection", verifyToken, (req, res) => {
       quantity,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Paddy Collection",
+        description: `Recorded paddy collection: ${quantity} for ${plantation}`
+      });
 
       res.json({
         success:true
@@ -4333,11 +4762,19 @@ app.delete("/paddy-collection/:id", verifyToken, (req, res) => {
     WHERE id=?
     `,
     [req.params.id],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Paddy Collection",
+        description: `Deleted paddy collection record ID: ${req.params.id}`
+      });
 
       res.json({
         success:true
@@ -4375,11 +4812,19 @@ app.post("/paddy-sales", verifyToken, (req, res) => {
       price,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Paddy Sales",
+        description: `Recorded paddy sale: ${quantity_sold} sold for ${price} at ${plantation}`
+      });
 
       res.json({ success:true });
 
@@ -4438,11 +4883,19 @@ app.post("/paddy-free-giving", verifyToken, (req, res) => {
       note,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Paddy Free Giving",
+        description: `Recorded paddy free giving: ${quantity} for ${plantation}`
+      });
 
       res.json({ success:true });
 
@@ -4586,12 +5039,20 @@ app.post("/casual-workers", verifyToken, (req, res) => {
     VALUES (?, ?)
     `,
     [name, plantation],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log("CASUAL WORKER INSERT ERROR:", err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Casual Workers",
+        description: `Added casual worker: ${name} (Plantation: ${plantation})`,
+      });
 
       res.json({
         success: true,
@@ -4678,6 +5139,14 @@ app.delete("/casual-workers/:id", verifyToken, async (req, res) => {
 
     await connection.commit();
 
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "DELETE",
+      module: "Casual Workers",
+      description: `Deleted casual worker with ID: ${workerId}`,
+    });
+
     return res.json({
       success: true,
       message: "Casual worker deleted successfully"
@@ -4727,6 +5196,16 @@ app.patch("/casual-workers/:id/status", verifyToken, async (req, res) => {
       });
     }
 
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: Number(status) === 1 ? "ACTIVATE" : "DEACTIVATE",
+      module: "Casual Workers",
+      description: `Casual worker ID ${workerId} was ${
+        Number(status) === 1 ? "reactivated" : "deactivated"
+      }`,
+    });
+
     res.json({
       success: true,
       message: Number(status) === 1
@@ -4773,12 +5252,20 @@ app.post("/casual-allowance", verifyToken, (req, res) => {
             month,
             allowance
         ],
-        (err) => {
+        async (err) => {
 
             if (err) {
                 console.log(err);
                 return res.status(500).json(err);
             }
+
+              await safeLogActivity({
+                userId: req.user.id,
+                username: req.user.username,
+                action: "UPDATE",
+                module: "Casual Allowance",
+                description: `Saved casual allowance for worker ID ${worker_id}, month ${month}. Amount: ${allowance}`,
+            });
 
             res.json({
                 success: true
@@ -4970,7 +5457,7 @@ app.post(
         month,
         status || "present"
       ],
-      (err, result) => {
+      async (err, result) => {
 
         if (err) {
 
@@ -4981,6 +5468,14 @@ app.post(
 
           return res.status(500).json(err);
         }
+
+        await safeLogActivity({
+          userId: req.user.id,
+          username: req.user.username,
+          action: "CREATE",
+          module: "Casual Worker Attendance",
+          description: `Saved attendance for casual worker ID ${worker_id} on ${date}. Status: ${status || "present"}, Daily rate: ${daily_rate}, Allowance: ${allowance || 0}, Total earning: ${total_earning || 0}`,
+        });
 
         res.json({
           success: true,
@@ -5005,7 +5500,7 @@ app.delete(
       WHERE id = ?
       `,
       [id],
-      (err, result) => {
+      async (err, result) => {
 
         if (err) {
 
@@ -5013,6 +5508,14 @@ app.delete(
 
           return res.status(500).json(err);
         }
+
+        await safeLogActivity({
+          userId: req.user.id,
+          username: req.user.username,
+          action: "DELETE",
+          module: "Casual Worker Attendance",
+          description: `Deleted casual worker attendance record ID: ${id}`,
+        });
 
         res.json({
           success: true,
@@ -5054,7 +5557,7 @@ app.put(
         total_earning,
         id
       ],
-      (err, result) => {
+      async (err, result) => {
 
         if (err) {
 
@@ -5062,6 +5565,14 @@ app.put(
 
           return res.status(500).json(err);
         }
+
+        await safeLogActivity({
+          userId: req.user.id,
+          username: req.user.username,
+          action: "UPDATE",
+          module: "Casual Worker Attendance",
+          description: `Updated casual worker attendance record ID: ${id}. Daily rate: ${daily_rate}, Allowance: ${allowance}, Total earning: ${total_earning}`,
+        });
 
         res.json({
           success: true,
@@ -5346,30 +5857,22 @@ app.post("/attendance-register", verifyToken, async (req, res) => {
 
     }
 
-    // Record one activity for the entire bulk save
-    try {
+   // Record one activity for the entire bulk save
+if (attendance.length > 0) {
 
-      if (attendance.length > 0) {
+  const plantation = attendance[0].plantation;
 
-        const plantation = attendance[0].plantation;
+  await safeLogActivity({
+    userId: req.user.id,
+    username: req.user.username,
+    action: "UPDATE",
+    module: "Attendance Register",
+    description: `${attendance.length} attendance records saved for ${plantation}`,
+    oldValues,
+    newValues
+  });
 
-        await logActivity({
-          userId: req.user.id,
-          username: req.user.username,
-          action: "UPDATE",
-          module: "Attendance Register",
-          description: `${attendance.length} attendance records saved for ${plantation}`,
-          oldValues,
-          newValues
-        });
-
-      }
-
-    } catch (logError) {
-
-      console.error("Attendance activity logging error:", logError);
-
-    }
+}
 
     res.json({
       success: true,
@@ -5471,6 +5974,14 @@ app.post("/attendance-register/finalize", verifyToken, async (req, res) => {
             ]
         );
 
+          await safeLogActivity({
+            userId: req.user.id,
+            username: req.user.username,
+            action: "UPDATE",
+            module: "Attendance Register",
+            description: `Finalized attendance for ${plantation}, ${month}/${year}`,
+        });
+
         res.json({
             success:true
         });
@@ -5547,12 +6058,20 @@ app.post("/income", verifyToken, (req, res) => {
       date,
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
 
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Income",
+        description: `Added income: ${income_type}, Category: ${category}, Amount: ${amount}, Date: ${date}, Plantation: ${plantation}`,
+      });
 
       res.json(result);
     }
@@ -5565,12 +6084,20 @@ app.delete("/income/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM income WHERE id=?",
     [req.params.id],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
 
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Income",
+        description: `Deleted income transaction ID: ${req.params.id}`,
+      });
 
       res.json({
         success:true
@@ -5609,12 +6136,20 @@ app.put("/income/:id", verifyToken, (req, res) => {
       plantation,
       req.params.id
     ],
-    (err) => {
+    async (err) => {
 
       if (err) {
         console.log(err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Income",
+        description: `Updated income transaction ID: ${req.params.id}. Category: ${category}, Amount: ${amount}, Date: ${date}, Plantation: ${plantation}`,
+      });
 
       res.json({
         success: true
@@ -5770,7 +6305,7 @@ app.post(
 
       plantation
     ],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
 
@@ -5786,6 +6321,14 @@ app.post(
           });
       }
 
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Expenditure",
+        description: `Added expenditure: ${category}, Sub-category: ${sub_category || "N/A"}, Amount: ${amount}, Bank: ${bank_account || "N/A"}, Transaction type: ${transaction_type || "Expense"}, Date: ${date}, Plantation: ${plantation}`,
+      });
+
       res.json({
         success:true,
         message:"Expense Added"
@@ -5800,12 +6343,20 @@ app.delete("/expenditure/:id", verifyToken, (req, res) => {
   db.query(
     "DELETE FROM expenditure WHERE id=?",
     [req.params.id],
-    (err,result)=>{
+    async (err,result)=>{
 
       if(err){
 
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Expenditure",
+        description: `Deleted expenditure transaction ID: ${req.params.id}`,
+      });
 
       res.json({
         success:true
@@ -5895,11 +6446,19 @@ app.put(
             plantation,
             req.params.id
           ],
-          (err) => {
+          async (err) => {
 
             if (err) {
               return res.status(500).json(err);
             }
+
+            await safeLogActivity({
+              userId: req.user.id,
+              username: req.user.username,
+              action: "UPDATE",
+              module: "Expenditure",
+              description: `Updated expenditure transaction ID: ${req.params.id}. Category: ${category}, Sub-category: ${sub_category || "N/A"}, Amount: ${amount}, Bank: ${bank_account || "N/A"}, Transaction type: ${transaction_type}, Date: ${date}, Plantation: ${plantation}`,
+            });
 
             res.json({
               success: true
@@ -6618,12 +7177,20 @@ app.post("/machine-labours", verifyToken, (req, res) => {
       name,
       plantation
     ],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
         console.log("MACHINE LABOUR ADD ERROR:", err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "CREATE",
+        module: "Machine Labour",
+        description: `Added machine labour worker: ${name} (${plantation})`,
+      });
 
       res.json({
         success: true,
@@ -6663,12 +7230,20 @@ app.delete("/machine-labours/:id", verifyToken, (req, res) => {
           WHERE id = ?
         `,
         [workerId],
-        (err2) => {
+        async (err2) => {
 
           if (err2) {
             console.log("MACHINE LABOUR DELETE ERROR:", err2);
             return res.status(500).json(err2);
           }
+
+          await safeLogActivity({
+            userId: req.user.id,
+            username: req.user.username,
+            action: "DELETE",
+            module: "Machine Labour",
+            description: `Deleted machine labour worker ID ${workerId} and associated attendance records`,
+          });
 
           res.json({
             success: true,
@@ -6735,7 +7310,7 @@ app.post("/machine-labour-attendance", verifyToken, (req, res) => {
       rateValue,
       total
     ],
-    (err, result) => {
+    async (err, result) => {
 
       if (err) {
 
@@ -6746,6 +7321,14 @@ app.post("/machine-labour-attendance", verifyToken, (req, res) => {
 
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Machine Labour Attendance",
+        description: `Saved attendance for worker ID ${worker_id} at ${plantation} on ${attendance_date}. Oil cans: ${oilCansValue}, tanks: ${tanksValue}, total: Rs. ${total}`,
+      });
 
       res.json({
         success: true,
@@ -6841,12 +7424,20 @@ app.delete("/machine-labour-attendance/:id", verifyToken, (req, res) => {
       WHERE id = ?
     `,
     [id],
-    (err) => {
+    async (err) => {
 
       if (err) {
         console.log("MACHINE LABOUR ATTENDANCE DELETE ERROR:", err);
         return res.status(500).json(err);
       }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Machine Labour Attendance",
+        description: `Deleted machine labour attendance record ID ${id}`,
+      });
 
       res.json({
         success: true,
@@ -7667,6 +8258,14 @@ app.post(
         "Content-Disposition",
         `attachment; filename=Management-Summary-${reportPeriod}.pdf`
       );
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "GENERATE",
+        module: "Management Summary Report",
+        description: `Generated ${reportPeriod} management summary PDF for ${plantation}, from ${startDate} to ${endDate}`
+      });
 
       res.send(Buffer.from(pdfBuffer));
 
