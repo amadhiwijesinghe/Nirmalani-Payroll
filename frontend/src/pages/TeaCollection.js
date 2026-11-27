@@ -67,40 +67,10 @@ const fetchWorkers = async () => {
   }
 );
 
-  const allWorkers = res.data || [];
+const allWorkers = res.data || [];
 
-  // Show only selected workers in Common Plantation
-  if (plantation === "ingurupaththala") {
-
-    const allowedEpfs = ["300", "343", "363", "385"];
-
-    const allowedNames = [
-      "awkanthi",
-      "mgydamayanthi",
-      "gvswarnalatha",
-      "jpkanchanageethani",
-      "liyanagepriyadarshani"
-    ];
-
-    const filteredWorkers = allWorkers.filter((worker) => {
-      const epf = String(worker.epf_no || "").trim();
-
-      const name = String(worker.name || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
-
-      return (
-        allowedEpfs.includes(epf) ||
-        allowedNames.includes(name)
-      );
-    });
-
-    setWorkers(filteredWorkers);
-
-  } else {
-    // Keep all Nirmalani workers unchanged
-    setWorkers(allWorkers);
-  }
+// Display all workers registered under the selected plantation
+setWorkers(allWorkers);
 };
 
 

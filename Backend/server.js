@@ -5743,7 +5743,8 @@ app.get("/attendance-register", verifyToken, async (req, res) => {
               worker_type,
               attendance_date,
               is_present,
-              attendance_value
+              attendance_value,
+              work_category
             FROM attendance_register
             WHERE plantation = ?
             AND MONTH(attendance_date)=?
@@ -5768,7 +5769,6 @@ app.get("/attendance-register", verifyToken, async (req, res) => {
 
 });
 
-// SAVE MONTHLY ATTENDANCE
 // SAVE MONTHLY ATTENDANCE
 app.post("/attendance-register", verifyToken, async (req, res) => {
 
@@ -5829,13 +5829,15 @@ app.post("/attendance-register", verifyToken, async (req, res) => {
           attendance_date,
           plantation,
           is_present,
-          attendance_value
+          attendance_value,
+          work_category
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
 
         ON DUPLICATE KEY UPDATE
           is_present = VALUES(is_present),
-          attendance_value = VALUES(attendance_value)
+          attendance_value = VALUES(attendance_value),
+          work_category = VALUES(work_category)
         `,
         [
           row.worker_id,
@@ -5843,7 +5845,8 @@ app.post("/attendance-register", verifyToken, async (req, res) => {
           row.attendance_date,
           row.plantation,
           row.is_present,
-          row.attendance_value
+          row.attendance_value,
+          row.work_category || "tea_plucking"
         ]
       );
 
@@ -7725,20 +7728,34 @@ app.post(
       const formatDate = (value) =>
         new Date(value).toLocaleDateString("en-GB");
 
-      // 1. WORKER ATTENDANCE
-
-      const [regularAttendance] = await db.promise().query(
+           const [regularAttendance] = await db.promise().query(
         `
         SELECT
-          worker_type,
+          CASE
+            WHEN worker_type = 'plantation'
+              AND work_category = 'casual_work'
+            THEN 'casual'
+            ELSE worker_type
+          END AS worker_type,
+
           COUNT(DISTINCT worker_id) AS workers,
+
           COALESCE(SUM(attendance_value), 0) AS total_attendance
+
         FROM attendance_register
+
         WHERE plantation = ?
           AND attendance_date BETWEEN ? AND ?
           AND is_present = 1
           AND worker_type <> 'rubber'
-        GROUP BY worker_type
+
+        GROUP BY
+          CASE
+            WHEN worker_type = 'plantation'
+              AND work_category = 'casual_work'
+            THEN 'casual'
+            ELSE worker_type
+          END
         `,
         [plantation, startDate, endDate]
       );
@@ -7769,19 +7786,26 @@ app.post(
         }
       ];
 
-      // 1B. DAILY ATTENDANCE FOR WEEKLY SUMMARY
-
-      const [regularDailyAttendance] = await db.promise().query(
+            const [regularDailyAttendance] = await db.promise().query(
         `
         SELECT
           DATE_FORMAT(attendance_date, '%Y-%m-%d') AS attendance_date,
           worker_id,
-          worker_type
+
+          CASE
+            WHEN worker_type = 'plantation'
+              AND work_category = 'casual_work'
+            THEN 'casual'
+            ELSE worker_type
+          END AS worker_type
+
         FROM attendance_register
+
         WHERE plantation = ?
           AND attendance_date BETWEEN ? AND ?
           AND is_present = 1
           AND worker_type <> 'rubber'
+
         ORDER BY attendance_date
         `,
         [plantation, startDate, endDate]

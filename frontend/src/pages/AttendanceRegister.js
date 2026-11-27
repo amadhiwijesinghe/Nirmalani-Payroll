@@ -29,7 +29,9 @@ import {
   DialogContent,
   DialogActions,
 
-  TextField
+  TextField,
+  Switch,
+  FormControlLabel
 
 } from "@mui/material";
 import printAttendanceRegister from "../utils/printAttendanceRegister";
@@ -45,6 +47,7 @@ export default function AttendanceRegister({ plantation }) {
   const [workers, setWorkers] = useState([]);
   const [search, setSearch] = useState("");
   const [attendance, setAttendance] = useState({});
+  const [workCategories, setWorkCategories] = useState({});
 
   const daysInMonth = dayjs(`${year}-${month}-01`).daysInMonth();
 
@@ -121,6 +124,7 @@ const loadAttendance = async () => {
 
     // Clear previous month's/plantation's displayed data
     setAttendance({});
+    setWorkCategories({});
     setMachineAttendanceData({});
 
     // 1. LOAD PLANTATION AND CASUAL ATTENDANCE
@@ -149,6 +153,13 @@ const loadAttendance = async () => {
 
             normalAttendance[key] =
                 Number(row.attendance_value) || 0;
+
+            if (row.worker_type === "plantation") {
+                setWorkCategories(prev => ({
+                    ...prev,
+                    [key]: row.work_category || "tea_plucking"
+                }));
+            }
 
         });
 
@@ -335,6 +346,21 @@ const toggleAttendance = (worker, day) => {
 
 };
 
+const setWorkCategory = (worker, day, category) => {
+
+    const date = dayjs(
+        `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+    ).format("YYYY-MM-DD");
+
+    const key = `plantation-${worker.worker_id}-${date}`;
+
+    setWorkCategories(prev => ({
+        ...prev,
+        [key]: category
+    }));
+
+};
+
 // Open Dialog Boox for Rubber Tappers 
 const openRubberDialog = (worker, date) => {
 
@@ -436,7 +462,11 @@ const saveAttendance = async () => {
                 attendance_date: `${parts[2]}-${parts[3]}-${parts[4]}`,
                 plantation,
                 attendance_value: value,
-                is_present: value > 0 ? 1 : 0
+                is_present: value > 0 ? 1 : 0,
+                work_category:
+                    parts[0] === "plantation"
+                        ? workCategories[key] || "tea_plucking"
+                        : "tea_plucking"
             });
         });
 
@@ -1244,8 +1274,46 @@ const isMobile = useMediaQuery("(max-width:900px)");
 
                                 </Box>
 
-                            )
+                                                        )
 
+                        )}
+
+                        {worker.worker_type === "plantation" && value > 0 && (
+                            <Box
+                                onClick={(e) => e.stopPropagation()}
+                                sx={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    alignItems: "center",
+                                    mt: 0.5
+                                }}
+                            >
+                                <Typography
+                                    variant="caption"
+                                    sx={{ fontSize: 9, lineHeight: 1 }}
+                                >
+                                    {workCategories[attendanceKey] === "casual_work"
+                                        ? "Casual"
+                                        : "Tea"}
+                                </Typography>
+
+                                <Switch
+                                    size="small"
+                                    checked={workCategories[attendanceKey] === "casual_work"}
+                                    disabled={!isEditing || isFinalized || isFuture}
+                                    onChange={(e) =>
+                                        setWorkCategory(
+                                            worker,
+                                            i + 1,
+                                            e.target.checked ? "casual_work" : "tea_plucking"
+                                        )
+                                    }
+                                    sx={{
+                                        transform: "scale(0.75)",
+                                        my: -0.5
+                                    }}
+                                />
+                            </Box>
                         )}
 
                     </TableCell>
@@ -1432,7 +1500,39 @@ const isMobile = useMediaQuery("(max-width:900px)");
                                 : value === 1.5
                                 ? "🟠 Sunday Work"
                                 : "❌ Absent"}
-                        </Typography>
+                                                </Typography>
+
+                        {worker.worker_type === "plantation" && (
+                            <FormControlLabel
+                                sx={{ mt: 1 }}
+                                label={
+                                    workCategories[attendanceKey] === "casual_work"
+                                        ? "Casual Work"
+                                        : "Tea Plucking"
+                                }
+                                control={
+                                    <Switch
+                                        size="small"
+                                        checked={workCategories[attendanceKey] === "casual_work"}
+                                        disabled={
+                                            !isEditing ||
+                                            isFinalized ||
+                                            isFuture ||
+                                            value === 0
+                                        }
+                                        onChange={(e) =>
+                                            setWorkCategory(
+                                                worker,
+                                                selectedDay,
+                                                e.target.checked
+                                                    ? "casual_work"
+                                                    : "tea_plucking"
+                                            )
+                                        }
+                                    />
+                                }
+                            />
+                        )}
 
                         {worker.worker_type === "machine" ? (
                             <Stack
