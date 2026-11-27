@@ -55,6 +55,7 @@ export default function Income({
 
   const [weekEnd, setWeekEnd] = useState("");
   const [incomeType, setIncomeType] = useState("Income");
+  const [customIncomeType, setCustomIncomeType] = useState("");
 
   const categories = [
 
@@ -95,16 +96,20 @@ export default function Income({
     if (
       !amount ||
       !date ||
-      (incomeType === "Income" && !category && !customCategory)
-    ) {
+      (incomeType === "Income" && !category && !customCategory) ||
+      (incomeType === "Custom" && !customIncomeType.trim())
+  ) {
       alert("Fill all fields");
       return;
-    }
+  }
 
     try {
 
       await axios.post(`${API}/income`, {
-        income_type: incomeType,
+        income_type:
+            incomeType === "Custom"
+                ? customIncomeType.trim()
+                : incomeType,
         category: customCategory || category,
         amount,
         note,
@@ -116,6 +121,8 @@ export default function Income({
 
       setCategory("");
       setCustomCategory("");
+      setCustomIncomeType("");
+      setIncomeType("Income");
       setAmount("");
       setNote("");
       setDate("");
@@ -154,11 +161,23 @@ export default function Income({
 
     const updateIncome = async (id) => {
 
-        try {
+      if (
+          !amount ||
+          !date ||
+          (incomeType === "Custom" && !customIncomeType.trim())
+      ) {
+          alert("Fill all fields");
+          return;
+      }
+
+      try {
 
             await axios.put(`${API}/income/${id}`, {
-              income_type: incomeType,
-              category,
+              income_type:
+                  incomeType === "Custom"
+                      ? customIncomeType.trim()
+                      : incomeType,
+              category: customCategory || category,
               amount,
               note,
               date,
@@ -170,6 +189,9 @@ export default function Income({
             setEditingId(null);
 
             setCategory("");
+            setCustomCategory("");
+            setCustomIncomeType("");
+            setIncomeType("Income");
             setAmount("");
             setNote("");
             setDate("");
@@ -505,10 +527,24 @@ const printWeeklyReport = () => {
               <MenuItem value="Income">
                   Income
               </MenuItem>
-          </TextField>
-        </Grid>
 
-        {incomeType === "Income" && (
+              <MenuItem value="Custom">
+                  Custom Income Type
+              </MenuItem>
+          </TextField>
+          </Grid>
+
+          {incomeType === "Custom" && (
+              <Grid item xs={12} sm={6} md={3}>
+                  <MobileInput
+                      label="Enter Custom Income Type"
+                      value={customIncomeType}
+                      onChange={(e) => setCustomIncomeType(e.target.value)}
+                  />
+              </Grid>
+          )}
+
+          {incomeType === "Income" && (
           <>
           <Grid item xs={12} sm={6} md={3}>
             <TextField
@@ -776,12 +812,28 @@ const printWeeklyReport = () => {
                       color="warning"
                       fullWidth={false}
                       onClick={() => {
-                          setEditingId(row.id);
-                          setCategory(row.category);
-                          setAmount(row.amount);
-                          setNote(row.note || "");
-                          setDate(row.date.split("T")[0]);
-                      }}
+                        setEditingId(row.id);
+
+                        const standardTypes = [
+                            "Opening Balance",
+                            "Money Received",
+                            "Income"
+                        ];
+
+                        if (standardTypes.includes(row.income_type)) {
+                            setIncomeType(row.income_type);
+                            setCustomIncomeType("");
+                        } else {
+                            setIncomeType("Custom");
+                            setCustomIncomeType(row.income_type);
+                        }
+
+                        setCategory(row.category);
+                        setCustomCategory("");
+                        setAmount(row.amount);
+                        setNote(row.note || "");
+                        setDate(row.date.split("T")[0]);
+                    }}
                     >
                       Edit
                     </MobileButton>
