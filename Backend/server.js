@@ -3271,6 +3271,107 @@ app.get("/tea-distribution", verifyToken, (req,res)=>{
 
 });
 
+// UPDATE TEA DISTRIBUTION
+app.put("/tea-distribution/:id", verifyToken, (req, res) => {
+
+  const { id } = req.params;
+
+  const {
+    distribution_date,
+    company,
+    kg
+  } = req.body;
+
+  if (!distribution_date || !company || !kg || Number(kg) <= 0) {
+    return res.status(400).json({
+      message: "Please provide a valid date, company and KG"
+    });
+  }
+
+  db.query(
+    `
+    UPDATE tea_distribution
+    SET
+      distribution_date = ?,
+      company = ?,
+      kg = ?
+    WHERE id = ?
+    `,
+    [
+      distribution_date,
+      company,
+      kg,
+      id
+    ],
+    async (err, result) => {
+
+      if (err) {
+        return res.status(500).json(err);
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Distribution record not found"
+        });
+      }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Tea Distribution",
+        description: `Updated tea distribution record ID ${id}`
+      });
+
+      res.json({
+        message: "Tea distribution updated successfully"
+      });
+
+    }
+  );
+
+});
+
+// DELETE TEA DISTRIBUTION
+app.delete("/tea-distribution/:id", verifyToken, (req, res) => {
+
+  const { id } = req.params;
+
+  db.query(
+    `
+    DELETE FROM tea_distribution
+    WHERE id = ?
+    `,
+    [id],
+    async (err, result) => {
+
+      if (err) {
+        return res.status(500).json(err);
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Distribution record not found"
+        });
+      }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "DELETE",
+        module: "Tea Distribution",
+        description: `Deleted tea distribution record ID ${id}`
+      });
+
+      res.json({
+        message: "Tea distribution deleted successfully"
+      });
+
+    }
+  );
+
+});
+
 // ================= CINNAMON WORKERS =================
 
 // GET CINNAMON WORKERS

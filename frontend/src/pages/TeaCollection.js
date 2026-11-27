@@ -44,6 +44,16 @@ export default function TeaCollection({
   const [dailyReportDate, setDailyReportDate] = useState("");
   const [distributionData, setDistributionData] = useState([]);
   const [distributionDate, setDistributionDate] = useState("");
+  // Tea Distribution Filters
+  const [distributionFilterMonth, setDistributionFilterMonth] = useState("");
+  const [distributionWeekStart, setDistributionWeekStart] = useState("");
+  const [distributionWeekEnd, setDistributionWeekEnd] = useState("");
+
+  // Tea Distribution Editing
+  const [editingDistributionId, setEditingDistributionId] = useState(null);
+  const [editDistributionDate, setEditDistributionDate] = useState("");
+  const [editDistributionCompany, setEditDistributionCompany] = useState("");
+  const [editDistributionKg, setEditDistributionKg] = useState("");
   const [company, setCompany] = useState("");
   const [distributionKg, setDistributionKg] = useState("");
 
@@ -232,6 +242,11 @@ const saveTeaCollection = async () => {
           company,
           kg: distributionKg,
           plantation
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`
+          }
         }
       );
 
@@ -250,6 +265,78 @@ const saveTeaCollection = async () => {
       alert("Error saving distribution");
     }
   };
+
+  // Edit Tea Distribution
+const handleEditDistribution = (row) => {
+  setEditingDistributionId(row.id);
+  setEditDistributionDate(String(row.distribution_date).slice(0, 10));
+  setEditDistributionCompany(row.company);
+  setEditDistributionKg(row.kg);
+};
+
+// Delete Tea Distribution
+const handleDeleteDistribution = async (id) => {
+  if (!window.confirm("Are you sure you want to delete this distribution record?")) {
+    return;
+  }
+
+  try {
+    await axios.delete(`${API}/tea-distribution/${id}`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("token")}`
+      }
+    });
+
+    alert("Distribution record deleted successfully");
+    fetchDistribution();
+
+  } catch (err) {
+    console.error(err);
+    alert("Error deleting distribution record");
+  }
+};
+
+// Update Tea Distribution
+const updateDistribution = async () => {
+  if (
+    !editDistributionDate ||
+    !editDistributionCompany ||
+    !editDistributionKg ||
+    Number(editDistributionKg) <= 0
+  ) {
+    alert("Please enter a valid date, company and KG");
+    return;
+  }
+
+  try {
+    await axios.put(
+      `${API}/tea-distribution/${editingDistributionId}`,
+      {
+        distribution_date: editDistributionDate,
+        company: editDistributionCompany,
+        kg: editDistributionKg
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`
+        }
+      }
+    );
+
+    alert("Distribution record updated successfully");
+
+    setEditingDistributionId(null);
+    setEditDistributionDate("");
+    setEditDistributionCompany("");
+    setEditDistributionKg("");
+
+    fetchDistribution();
+
+  } catch (err) {
+    console.error(err);
+    alert("Error updating distribution record");
+  }
+};
 
   // DELETE
   const deleteCollection = async (id) => {
@@ -336,6 +423,34 @@ const saveTeaCollection = async () => {
 
     const totalDistributed =
       sawKg + nildiyaKg;
+
+    // Filtered Tea Distribution Summary
+const filteredDistributionData = distributionData.filter((row) => {
+  const rowDate = String(row.distribution_date).slice(0, 10);
+
+  if (distributionFilterMonth) {
+    return rowDate.startsWith(distributionFilterMonth);
+  }
+
+  if (distributionWeekStart && distributionWeekEnd) {
+    return (
+      rowDate >= distributionWeekStart &&
+      rowDate <= distributionWeekEnd
+    );
+  }
+
+  return false;
+});
+
+const filteredSawKg = filteredDistributionData
+  .filter(row => row.company === "SAW")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
+
+const filteredNildiyaKg = filteredDistributionData
+  .filter(row => row.company === "Nildiya")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
+
+const filteredTotalDistributed = filteredSawKg + filteredNildiyaKg;
 
     const remainingStock =
       totalKg - totalDistributed;
@@ -1220,6 +1335,64 @@ const printDailyReport = () => {
         }}
       >
 
+        {/* Distribution Filters */}
+<Box
+  sx={{
+    display: "flex",
+    gap: 2,
+    flexWrap: "wrap",
+    mb: 3
+  }}
+>
+  <TextField
+    label="Filter by Month"
+    type="month"
+    value={distributionFilterMonth}
+    onChange={(e) => {
+      setDistributionFilterMonth(e.target.value);
+      setDistributionWeekStart("");
+      setDistributionWeekEnd("");
+    }}
+    InputLabelProps={{ shrink: true }}
+    sx={{ minWidth: 200 }}
+  />
+
+  <TextField
+    label="Week Start"
+    type="date"
+    value={distributionWeekStart}
+    onChange={(e) => {
+      setDistributionWeekStart(e.target.value);
+      setDistributionFilterMonth("");
+    }}
+    InputLabelProps={{ shrink: true }}
+    sx={{ minWidth: 170 }}
+  />
+
+  <TextField
+    label="Week End"
+    type="date"
+    value={distributionWeekEnd}
+    onChange={(e) => {
+      setDistributionWeekEnd(e.target.value);
+      setDistributionFilterMonth("");
+    }}
+    InputLabelProps={{ shrink: true }}
+    sx={{ minWidth: 170 }}
+  />
+
+  <Button
+    variant="outlined"
+    onClick={() => {
+      setDistributionFilterMonth("");
+      setDistributionWeekStart("");
+      setDistributionWeekEnd("");
+    }}
+  >
+    Clear Filters
+  </Button>
+</Box>
+
         <Typography
           variant="h6"
           sx={{
@@ -1258,7 +1431,7 @@ const printDailyReport = () => {
               </TableCell>
 
               <TableCell sx={{ color:"#22c55e" }}>
-                {sawKg.toFixed(2)}
+                {filteredSawKg.toFixed(2)}
               </TableCell>
 
             </TableRow>
@@ -1270,7 +1443,7 @@ const printDailyReport = () => {
               </TableCell>
 
               <TableCell sx={{ color:"#22c55e" }}>
-                {nildiyaKg.toFixed(2)}
+                {filteredNildiyaKg.toFixed(2)}
               </TableCell>
 
             </TableRow>
@@ -1292,7 +1465,7 @@ const printDailyReport = () => {
                   fontWeight:"bold"
                 }}
               >
-                {totalDistributed.toFixed(2)}
+                {filteredTotalDistributed.toFixed(2)}
               </TableCell>
 
             </TableRow>
@@ -1321,7 +1494,178 @@ const printDailyReport = () => {
 
           </TableBody>
 
-        </Table>
+                </Table>
+
+        {/* INDIVIDUAL DISTRIBUTION RECORDS */}
+        <Typography
+          variant="h6"
+          sx={{
+            color: "#fff",
+            mt: 4,
+            mb: 2,
+            fontWeight: "bold"
+          }}
+        >
+          Distribution Records
+        </Typography>
+
+        <TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+          <Table sx={{ minWidth: 650 }}>
+
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ color: "#aaa" }}>Date</TableCell>
+                <TableCell sx={{ color: "#aaa" }}>Company</TableCell>
+                <TableCell sx={{ color: "#aaa" }}>KG</TableCell>
+                <TableCell sx={{ color: "#aaa" }}>Actions</TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+
+              {filteredDistributionData.length === 0 ? (
+
+                <TableRow>
+                  <TableCell
+                    colSpan={4}
+                    sx={{ color: "#aaa", textAlign: "center", py: 3 }}
+                  >
+                    No distribution records found. Select a month or week to view records.
+                  </TableCell>
+                </TableRow>
+
+              ) : (
+
+                filteredDistributionData.map((row) => (
+
+                  <TableRow key={row.id}>
+
+                    <TableCell sx={{ color: "#fff" }}>
+                      {editingDistributionId === row.id ? (
+                        <TextField
+                          type="date"
+                          size="small"
+                          value={editDistributionDate}
+                          onChange={(e) =>
+                            setEditDistributionDate(e.target.value)
+                          }
+                        />
+                      ) : (
+                        String(row.distribution_date).slice(0, 10)
+                      )}
+                    </TableCell>
+
+                    <TableCell sx={{ color: "#fff" }}>
+                      {editingDistributionId === row.id ? (
+                        <Select
+                          size="small"
+                          fullWidth
+                          value={editDistributionCompany}
+                          onChange={(e) =>
+                            setEditDistributionCompany(e.target.value)
+                          }
+                          sx={{ color: "#fff", minWidth: 120 }}
+                        >
+                          <MenuItem value="SAW">SAW</MenuItem>
+                          <MenuItem value="Nildiya">Nildiya</MenuItem>
+                        </Select>
+                      ) : (
+                        row.company
+                      )}
+                    </TableCell>
+
+                    <TableCell sx={{ color: "#22c55e" }}>
+                      {editingDistributionId === row.id ? (
+                        <TextField
+                          type="number"
+                          size="small"
+                          value={editDistributionKg}
+                          onChange={(e) =>
+                            setEditDistributionKg(e.target.value)
+                          }
+                        />
+                      ) : (
+                        Number(row.kg || 0).toFixed(2)
+                      )}
+                    </TableCell>
+
+                    <TableCell>
+
+                      {editingDistributionId === row.id ? (
+
+                        <Box sx={{ display: "flex", gap: 1 }}>
+
+                          <Button
+                            size="small"
+                            onClick={updateDistribution}
+                            sx={{
+                              background: "#22c55e",
+                              color: "#000"
+                            }}
+                          >
+                            Save
+                          </Button>
+
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setEditingDistributionId(null);
+                              setEditDistributionDate("");
+                              setEditDistributionCompany("");
+                              setEditDistributionKg("");
+                            }}
+                            sx={{
+                              background: "#64748b",
+                              color: "#fff"
+                            }}
+                          >
+                            Cancel
+                          </Button>
+
+                        </Box>
+
+                      ) : (
+
+                        <Box sx={{ display: "flex", gap: 1 }}>
+
+                          <Button
+                            size="small"
+                            onClick={() => handleEditDistribution(row)}
+                            sx={{
+                              background: "#facc15",
+                              color: "#000"
+                            }}
+                          >
+                            Edit
+                          </Button>
+
+                          <Button
+                            size="small"
+                            onClick={() => handleDeleteDistribution(row.id)}
+                            sx={{
+                              background: "#ef4444",
+                              color: "#fff"
+                            }}
+                          >
+                            Delete
+                          </Button>
+
+                        </Box>
+
+                      )}
+
+                    </TableCell>
+
+                  </TableRow>
+
+                ))
+
+              )}
+
+            </TableBody>
+
+          </Table>
+        </TableContainer>
 
       </Paper>
 
