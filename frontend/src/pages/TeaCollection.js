@@ -41,6 +41,7 @@ export default function TeaCollection({
   const [filterMonth, setFilterMonth] = useState("");
   const [weekStart, setWeekStart] = useState("");
   const [weekEnd, setWeekEnd] = useState("");
+  const [dailyReportDate, setDailyReportDate] = useState("");
   const [distributionData, setDistributionData] = useState([]);
   const [distributionDate, setDistributionDate] = useState("");
   const [company, setCompany] = useState("");
@@ -810,6 +811,159 @@ const saveTeaCollection = async () => {
 };
 
 
+const printDailyReport = () => {
+  if (!dailyReportDate) {
+    alert("Please select a date");
+    return;
+  }
+
+  // Get collection records for the selected date
+  const dailyRows = data.filter((row) => {
+    const rowDate = String(row.date || "").split("T")[0];
+    return rowDate === dailyReportDate;
+  });
+
+  if (dailyRows.length === 0) {
+    alert("No tea collection records found for this date");
+    return;
+  }
+
+  const total = dailyRows.reduce(
+    (sum, row) => sum + Number(row.kg || 0),
+    0
+  );
+
+  // Sort worker records alphabetically
+  const sortedRows = [...dailyRows].sort((a, b) =>
+    String(a.name || "").localeCompare(String(b.name || ""))
+  );
+
+  const tableRows = sortedRows.map((row, index) => `
+    <tr>
+      ${plantation === "ingurupaththala"
+        ? `
+          <td>${index + 1}</td>
+          <td>${row.name || ""}</td>
+          <td>${row.epf_no || ""}</td>
+        `
+        : ""
+      }
+      <td>${dailyReportDate}</td>
+      <td>${Number(row.kg || 0).toFixed(2)}</td>
+    </tr>
+  `).join("");
+
+  const isIngurupaththala = plantation === "ingurupaththala";
+
+  const plantationName =
+    isIngurupaththala
+      ? "Ingurupaththala Plantation"
+      : "Nirmalani Plantation";
+
+  const html = `
+    <html>
+      <head>
+        <title>Daily Tea Plucking Report</title>
+
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            padding: 30px;
+          }
+
+          h2, h3 {
+            text-align: center;
+          }
+
+          .date {
+            text-align: center;
+            margin: 20px 0;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 25px;
+          }
+
+          th, td {
+            border: 1px solid #333;
+            padding: 12px;
+            text-align: center;
+          }
+
+          th {
+            background: #e5e7eb;
+          }
+
+          .total {
+            font-weight: bold;
+            background: #f0fdf4;
+          }
+
+          @media print {
+            body {
+              padding: 10px;
+            }
+          }
+        </style>
+      </head>
+
+      <body>
+        <h2>${plantationName}</h2>
+
+        <h3>Daily Tea Plucking Report</h3>
+
+        <p class="date">
+          <b>Date:</b> ${dailyReportDate}
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              ${isIngurupaththala ? `
+                <th>No.</th>
+                <th>Worker Name</th>
+                <th>EPF No.</th>
+              ` : ""}
+              <th>Date</th>
+              <th>KG Plucked</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            ${tableRows}
+
+            <tr class="total">
+              <td colspan="${isIngurupaththala ? 4 : 1}">
+                TOTAL KG
+              </td>
+              <td>${total.toFixed(2)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <script>
+          window.onload = function() {
+            window.print();
+          };
+        </script>
+      </body>
+    </html>
+  `;
+
+  const win = window.open("", "_blank");
+
+  if (!win) {
+    alert("Please allow pop-ups to print the report");
+    return;
+  }
+
+  win.document.write(html);
+  win.document.close();
+};
+
+
   return (
 
     <Box
@@ -1294,6 +1448,26 @@ const saveTeaCollection = async () => {
 
         </Box>
 
+                <TextField
+          type="date"
+          value={dailyReportDate}
+          onChange={(e) => setDailyReportDate(e.target.value)}
+          helperText="Daily Report Date"
+          sx={{
+            ml: 2,
+            width: 200,
+            input: {
+              color: "#fff"
+            },
+            "& .MuiFormHelperText-root": {
+              color: "#aaa"
+            },
+            "& input::-webkit-calendar-picker-indicator": {
+              filter: "invert(1)"
+            }
+          }}
+        />
+
         <Button
           onClick={printWeeklyReport}
           sx={{
@@ -1319,6 +1493,23 @@ const saveTeaCollection = async () => {
         >
           Monthly Report
         </Button>
+
+        <Button
+          onClick={printDailyReport}
+          sx={{
+            ml: 2,
+            background: "#a855f7",
+            color: "#fff",
+            height: "56px",
+            fontWeight: "bold",
+            "&:hover": {
+              background: "#9333ea"
+            }
+          }}
+        >
+          Daily Report
+        </Button>
+
 
         <TableContainer
           sx={{
