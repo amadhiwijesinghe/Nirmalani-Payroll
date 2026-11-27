@@ -234,6 +234,12 @@ const loadAttendance = async () => {
                 `machine-${row.worker_id}-${date}`;
 
             machineObject[key] = {
+                litres_supplied:
+                    row.litres_supplied === null ||
+                    row.litres_supplied === undefined
+                        ? null
+                        : Number(row.litres_supplied),
+
                 oil_cans: Number(row.oil_cans) || 0,
                 tanks: Number(row.tanks) || 0,
                 rate: Number(row.rate) || 1000,
@@ -353,29 +359,37 @@ const openRubberDialog = (worker, date) => {
 
 const openMachineDialog = (worker, date) => {
 
-    setSelectedWorker(worker);
-
-    setSelectedDate(date);
-
     const key =
         `machine-${worker.worker_id}-${date}`;
 
     const existing =
         machineAttendanceData[key];
 
+    // Protect historical records from being overwritten
+    if (
+        existing &&
+        (
+            existing.litres_supplied === null ||
+            existing.litres_supplied === undefined
+        )
+    ) {
+        alert(
+            "This is a historical Machine Labour record using the previous calculation. " +
+            "It cannot be edited using the new litres-based calculation."
+        );
+        return;
+    }
+
+    setSelectedWorker(worker);
+    setSelectedDate(date);
+
     if (existing) {
 
-        const oilCans =
-            Number(existing.oil_cans || 0);
-
-        const tanks =
-            Number(existing.tanks || 0);
-
         setMachineAttendance({
-            oil_cans: oilCans,
-            tanks,
+            oil_cans: String(existing.litres_supplied),
+            tanks: Number(existing.tanks) || 0,
             rate: 1000,
-            total: tanks * 1000
+            total: Number(existing.total) || 0
         });
 
     } else {
@@ -491,24 +505,22 @@ const saveMachineAttendance = async () => {
         return;
     }
 
-    const oilCans =
-        Number(machineAttendance.oil_cans) || 0;
+const litres =
+    Number(machineAttendance.oil_cans) || 0;
 
-    if (oilCans <= 0) {
-        alert("Please enter the number of oil cans.");
-        return;
-    }
+if (litres <= 0) {
+    alert("Please enter the litres supplied.");
+    return;
+}
 
-    // 1 oil can = 16 tanks
-    const tanks =
-        oilCans * 16;
+// 1 can = 1.25 litres
+const cans = litres / 1.25;
 
-    // 1 tank = Rs. 1,000
-    const rate = 1000;
+// Rs. 1,000 per can
+const rate = 1000;
 
-    // Total payment
-    const total =
-        tanks * rate;
+// Total payment
+const total = cans * rate;
 
     try {
 
@@ -517,13 +529,10 @@ const saveMachineAttendance = async () => {
             {
                 worker_id:
                     selectedWorker.worker_id,
-
                 plantation,
-
                 attendance_date:
                     selectedDate,
-
-                oil_cans: oilCans
+                litres_supplied: litres
             }
         );
 
@@ -543,8 +552,9 @@ const saveMachineAttendance = async () => {
 
         alert(
             `Machine Labour attendance saved.\n\n` +
-            `Oil Cans: ${oilCans}\n` +
-            `Tanks: ${tanks}\n` +
+            `Litres Supplied: ${litres} L\n` +
+            `Number of Cans: ${cans.toFixed(2)}\n` +
+            `Rate per Can: Rs. 1,000\n` +
             `Payment: Rs. ${total.toLocaleString()}`
         );
 
@@ -1185,9 +1195,11 @@ const isMobile = useMediaQuery("(max-width:900px)");
                                     }}
                                 >
                                     <div>
-                                        {machineData.tanks}T
+                                        {machineData.litres_supplied !== null &&
+                                        machineData.litres_supplied !== undefined
+                                            ? `${Number(machineData.tanks).toFixed(2)} Cans`
+                                            : `${machineData.tanks}T`}
                                     </div>
-
                                     <div>
                                         Rs. {Number(machineData.total || 0).toLocaleString()}
                                     </div>
@@ -1384,6 +1396,8 @@ const isMobile = useMediaQuery("(max-width:900px)");
                                 ? "🌱 Plantation Worker"
                                 : worker.worker_type === "rubber"
                                 ? "🌳 Rubber Tapper"
+                                : worker.worker_type === "machine"
+                                ? "🚜 Machine Labour"
                                 : "👷 Casual Worker"}
                         </Typography>
 
@@ -1405,7 +1419,11 @@ const isMobile = useMediaQuery("(max-width:900px)");
                         >
                             {worker.worker_type === "machine"
                                 ? machineData
-                                    ? `🚜 ${machineData.tanks} Tanks — Rs. ${Number(machineData.total).toLocaleString()}`
+                                    ? `🚜 ${machineData.litres_supplied !== null &&
+                                        machineData.litres_supplied !== undefined
+                                            ? `${Number(machineData.tanks).toFixed(2)} Cans`
+                                            : `${machineData.tanks} Tanks`
+                                    } — Rs. ${Number(machineData.total || 0).toLocaleString()}`
                                     : "No Work"
                                 : value === 1
                                 ? "✅ Present"
@@ -1416,7 +1434,22 @@ const isMobile = useMediaQuery("(max-width:900px)");
                                 : "❌ Absent"}
                         </Typography>
 
-                        {worker.worker_type !== "machine" && (
+                        {worker.worker_type === "machine" ? (
+                            <Stack
+                                direction="row"
+                                spacing={1}
+                                sx={{ mt: 2 }}
+                            >
+                                <MobileButton
+                                    color="primary"
+                                    fullWidth
+                                    disabled={!isEditing || isFinalized || isFuture}
+                                    onClick={() => openMachineDialog(worker, date)}
+                                >
+                                    🚜 Enter Litres / Payment
+                                </MobileButton>
+                            </Stack>
+                        ) : (
                             <Stack
                                 direction="row"
                                 spacing={1}
@@ -1700,26 +1733,27 @@ const isMobile = useMediaQuery("(max-width:900px)");
 
 
                 <MobileInput
-                    label="Oil Cans (20L)"
+                    label="Litres Supplied"
                     type="number"
                     value={machineAttendance.oil_cans}
                     onChange={(e) => {
 
-                        const oilCans =
+                        const litres =
                             Number(e.target.value) || 0;
 
-                        const tanks =
-                            oilCans * 16;
+                        // 1 can = 1.25 litres
+                        const cans = litres / 1.25;
 
+                        // Rs. 1,000 per can
                         const rate = 1000;
 
-                        const total =
-                            tanks * rate;
+                        // Total payment
+                        const total = cans * rate;
 
                         setMachineAttendance({
                             ...machineAttendance,
                             oil_cans: e.target.value,
-                            tanks,
+                            tanks: cans,
                             rate,
                             total
                         });
@@ -1732,15 +1766,15 @@ const isMobile = useMediaQuery("(max-width:900px)");
                 />
 
                 <MobileInput
-                    label="Tanks"
-                    value={machineAttendance.tanks}
+                    label="Number of Cans"
+                    value={Number(machineAttendance.tanks || 0).toFixed(2)}
                     InputProps={{
                         readOnly: true
                     }}
                 />
 
                 <MobileInput
-                    label="Rate per Tank"
+                    label="Rate per Can"
                     value="Rs. 1,000"
                     InputProps={{
                         readOnly: true

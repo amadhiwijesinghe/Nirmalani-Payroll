@@ -7204,37 +7204,119 @@ app.post("/machine-labours", verifyToken, (req, res) => {
 });
 
 
-// DELETE MACHINE LABOUR WORKER
-app.delete("/machine-labours/:id", verifyToken, (req, res) => {
+// UPDATE MACHINE LABOUR WORKER
+app.put("/machine-labours/:id", verifyToken, (req, res) => {
 
-  const workerId = req.params.id;
+  const workerId = Number(req.params.id);
+  const name = String(req.body.name || "").trim();
 
-  // First delete attendance
+  if (!Number.isInteger(workerId) || workerId <= 0 || !name) {
+    return res.status(400).json({
+      success: false,
+      message: "Valid worker ID and name are required."
+    });
+  }
+
   db.query(
-    `
-      DELETE FROM machine_labour_attendance
-      WHERE worker_id = ?
-    `,
-    [workerId],
-    (err) => {
+    `UPDATE machine_labour_workers
+     SET name = ?
+     WHERE id = ?`,
+    [name, workerId],
+    async (err, result) => {
 
       if (err) {
-        console.log("MACHINE LABOUR ATTENDANCE DELETE ERROR:", err);
+        console.error("MACHINE LABOUR UPDATE ERROR:", err);
         return res.status(500).json(err);
       }
 
-      // Then delete worker
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Machine Labour worker not found."
+        });
+      }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Machine Labour",
+        recordId: workerId,
+        description: `Updated Machine Labour worker: ${name}`
+      });
+
+      res.json({
+        success: true,
+        message: "Machine Labour worker updated successfully."
+      });
+    }
+  );
+});
+
+
+// DELETE MACHINE LABOUR WORKER
+app.delete("/machine-labours/:id", verifyToken, (req, res) => {
+
+  const workerId = Number(req.params.id);
+
+  if (!Number.isInteger(workerId) || workerId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid Machine Labour worker ID."
+    });
+  }
+
+  // Check whether this worker has payment records
+  db.query(
+    `
+      SELECT COUNT(*) AS recordCount
+      FROM machine_labour_attendance
+      WHERE worker_id = ?
+    `,
+    [workerId],
+    (err, result) => {
+
+      if (err) {
+        console.error("MACHINE LABOUR HISTORY CHECK ERROR:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Failed to check worker payment history."
+        });
+      }
+
+      const recordCount = Number(result[0].recordCount);
+
+      // Protect existing payment history
+      if (recordCount > 0) {
+        return res.status(409).json({
+          success: false,
+          message: `This worker has ${recordCount} payment record(s). Permanent deletion is not allowed because payment history must be preserved.`
+        });
+      }
+
+      // Delete worker only if no payment records exist
       db.query(
         `
           DELETE FROM machine_labour_workers
           WHERE id = ?
         `,
         [workerId],
-        async (err2) => {
+        async (err2, deleteResult) => {
 
           if (err2) {
-            console.log("MACHINE LABOUR DELETE ERROR:", err2);
-            return res.status(500).json(err2);
+            console.error("MACHINE LABOUR DELETE ERROR:", err2);
+
+            return res.status(500).json({
+              success: false,
+              message: "Failed to delete Machine Labour worker."
+            });
+          }
+
+          if (deleteResult.affectedRows === 0) {
+            return res.status(404).json({
+              success: false,
+              message: "Machine Labour worker not found."
+            });
           }
 
           await safeLogActivity({
@@ -7242,12 +7324,13 @@ app.delete("/machine-labours/:id", verifyToken, (req, res) => {
             username: req.user.username,
             action: "DELETE",
             module: "Machine Labour",
-            description: `Deleted machine labour worker ID ${workerId} and associated attendance records`,
+            recordId: workerId,
+            description: `Deleted Machine Labour worker ID ${workerId}`
           });
 
           res.json({
             success: true,
-            message: "Machine Labour worker deleted"
+            message: "Machine Labour worker deleted successfully."
           });
 
         }
@@ -7259,25 +7342,26 @@ app.delete("/machine-labours/:id", verifyToken, (req, res) => {
 });
 
 
-// SAVE MACHINE LABOUR ATTENDANCE
-app.post("/machine-labour-attendance", verifyToken, (req, res) => {
+  // SAVE MACHINE LABOUR ATTENDANCE
+  app.post("/machine-labour-attendance", verifyToken, (req, res) => {
 
   const {
-    worker_id,
-    plantation,
-    attendance_date,
-    oil_cans
+      worker_id,
+      plantation,
+      attendance_date,
+      litres_supplied
   } = req.body;
 
-  const oilCansValue = Number(oil_cans || 0);
+  const litresValue = Number(litres_supplied || 0);
 
-  // 1 oil can = 16 tanks
-  const tanksValue = oilCansValue * 16;
+  // 1 can = 1.25 litres
+  const cansValue = litresValue / 1.25;
 
-  // 1 tank = Rs. 1,000
+  // Rs. 1,000 per can
   const rateValue = 1000;
 
-  const total = tanksValue * rateValue;
+  // Total payment
+  const total = cansValue * rateValue;
 
   const sql = `
     INSERT INTO machine_labour_attendance
@@ -7285,19 +7369,21 @@ app.post("/machine-labour-attendance", verifyToken, (req, res) => {
       worker_id,
       plantation,
       attendance_date,
+      litres_supplied,
       oil_cans,
       tanks,
       rate,
       total
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 
     ON DUPLICATE KEY UPDATE
+      litres_supplied = VALUES(litres_supplied),
       oil_cans = VALUES(oil_cans),
       tanks = VALUES(tanks),
       rate = VALUES(rate),
       total = VALUES(total)
-  `;
+`;
 
   db.query(
     sql,
@@ -7305,8 +7391,9 @@ app.post("/machine-labour-attendance", verifyToken, (req, res) => {
       worker_id,
       plantation,
       attendance_date,
-      oilCansValue,
-      tanksValue,
+      litresValue,
+      cansValue,
+      cansValue,
       rateValue,
       total
     ],
@@ -7332,8 +7419,9 @@ app.post("/machine-labour-attendance", verifyToken, (req, res) => {
 
       res.json({
         success: true,
-        oil_cans: oilCansValue,
-        tanks: tanksValue,
+        litres_supplied: litresValue,
+        oil_cans: cansValue,
+        tanks: cansValue,
         rate: rateValue,
         total
       });
@@ -7363,6 +7451,7 @@ const selectedMonth = `${year}-${String(month).padStart(2, "0")}`;
       mlw.name,
       mla.plantation,
       mla.attendance_date,
+      mla.litres_supplied,
       mla.oil_cans,
       mla.tanks,
       mla.rate,
@@ -7410,6 +7499,87 @@ const selectedMonth = `${year}-${String(month).padStart(2, "0")}`;
       res.json(result);
     }
   );
+});
+
+
+// UPDATE MACHINE LABOUR ATTENDANCE
+app.put("/machine-labour-attendance/:id", verifyToken, (req, res) => {
+
+  const recordId = Number(req.params.id);
+  const litresValue = Number(req.body.litres_supplied);
+
+  if (
+    !Number.isInteger(recordId) ||
+    recordId <= 0 ||
+    !Number.isFinite(litresValue) ||
+    litresValue <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Valid record ID and litres supplied are required."
+    });
+  }
+
+  // 1 can = 1.25 litres
+  const cansValue = litresValue / 1.25;
+
+  // Rs. 1,000 per can
+  const rateValue = 1000;
+  const total = cansValue * rateValue;
+
+  db.query(
+    `
+      UPDATE machine_labour_attendance
+      SET
+        litres_supplied = ?,
+        oil_cans = ?,
+        tanks = ?,
+        rate = ?,
+        total = ?
+      WHERE id = ?
+    `,
+    [
+      litresValue,
+      cansValue,
+      cansValue,
+      rateValue,
+      total,
+      recordId
+    ],
+    async (err, result) => {
+
+      if (err) {
+        console.error("MACHINE LABOUR ATTENDANCE UPDATE ERROR:", err);
+        return res.status(500).json(err);
+      }
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Machine Labour attendance record not found."
+        });
+      }
+
+      await safeLogActivity({
+        userId: req.user.id,
+        username: req.user.username,
+        action: "UPDATE",
+        module: "Machine Labour Attendance",
+        description: `Updated Machine Labour attendance record ID ${recordId}. Litres: ${litresValue}, cans: ${cansValue}, total: Rs. ${total}`
+      });
+
+      res.json({
+        success: true,
+        litres_supplied: litresValue,
+        oil_cans: cansValue,
+        tanks: cansValue,
+        rate: rateValue,
+        total
+      });
+
+    }
+  );
+
 });
 
 
