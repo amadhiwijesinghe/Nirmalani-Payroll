@@ -154,7 +154,7 @@ const loadAttendance = async () => {
             normalAttendance[key] =
                 Number(row.attendance_value) || 0;
 
-            if (row.worker_type === "plantation") {
+            if (["plantation", "casual"].includes(row.worker_type)) {
                 setWorkCategories(prev => ({
                     ...prev,
                     [key]: row.work_category || "tea_plucking"
@@ -352,7 +352,7 @@ const setWorkCategory = (worker, day, category) => {
         `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
     ).format("YYYY-MM-DD");
 
-    const key = `plantation-${worker.worker_id}-${date}`;
+    const key = `${worker.worker_type}-${worker.worker_id}-${date}`;
 
     setWorkCategories(prev => ({
         ...prev,
@@ -464,7 +464,7 @@ const saveAttendance = async () => {
                 attendance_value: value,
                 is_present: value > 0 ? 1 : 0,
                 work_category:
-                    parts[0] === "plantation"
+                    ["plantation", "casual"].includes(parts[0])
                         ? workCategories[key] || "tea_plucking"
                         : "tea_plucking"
             });
@@ -1278,7 +1278,7 @@ const isMobile = useMediaQuery("(max-width:900px)");
 
                         )}
 
-                        {worker.worker_type === "plantation" && value > 0 && (
+                        {["plantation", "casual"].includes(worker.worker_type) && value > 0 && (
                             <Box
                                 onClick={(e) => e.stopPropagation()}
                                 sx={{
@@ -1502,7 +1502,7 @@ const isMobile = useMediaQuery("(max-width:900px)");
                                 : "❌ Absent"}
                                                 </Typography>
 
-                        {worker.worker_type === "plantation" && (
+                        {["plantation", "casual"].includes(worker.worker_type) && (
                             <FormControlLabel
                                 sx={{ mt: 1 }}
                                 label={
