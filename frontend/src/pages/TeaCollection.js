@@ -68,19 +68,48 @@ export default function TeaCollection({
 
 // FETCH WORKERS
 const fetchWorkers = async () => {
-  const res = await axios.get(
-  `${API}/plantation-workers?plantation=${plantation}`,
-  {
-    headers: {
-      Authorization: `Bearer ${localStorage.getItem("token")}`
+  try {
+    const token = localStorage.getItem("token");
+
+    const headers = {
+      Authorization: `Bearer ${token}`
+    };
+
+    const plantationRes = await axios.get(
+      `${API}/plantation-workers?plantation=${plantation}`,
+      { headers }
+    );
+
+    let allWorkers = (plantationRes.data || []).map(worker => ({
+      ...worker,
+      worker_type: "plantation"
+    }));
+
+    // Include casual workers only for Ingurupaththala
+    if (plantation === "ingurupaththala") {
+      const casualRes = await axios.get(
+        `${API}/casual-workers?plantation=${plantation}`,
+        { headers }
+      );
+
+      const casualWorkers = (casualRes.data || []).map(worker => ({
+        ...worker,
+        worker_type: "casual"
+      }));
+
+      allWorkers = [...allWorkers, ...casualWorkers];
     }
+
+    setWorkers(allWorkers);
+
+  } catch (err) {
+    console.error(
+      "Fetch Tea Collection Workers Error:",
+      err.response?.data || err
+    );
+
+    setWorkers([]);
   }
-);
-
-const allWorkers = res.data || [];
-
-// Display all workers registered under the selected plantation
-setWorkers(allWorkers);
 };
 
 
@@ -192,12 +221,15 @@ const saveTeaCollection = async () => {
     return;
   }
 
+  const [workerType, actualWorkerId] = workerId.split("-");
+
   try {
 
     await axios.post(
       `${API}/tea-collection`,
       {
-        worker_id: workerId,
+        worker_id: actualWorkerId,
+        worker_type: workerType,
         date,
         kg,
         plantation
@@ -1099,18 +1131,15 @@ const printDailyReport = () => {
             value={workerId}
             onChange={(e) => {
 
-              const id = e.target.value;
+              const selectedValue = e.target.value;
 
-              setWorkerId(id);
+              setWorkerId(selectedValue);
 
-              const selected =
-                workers.find(
-                  w => w.id === id
-                );
-
-              setSelectedEpf(
-                selected?.epf_no || ""
+              const selected = workers.find(
+                w => `${w.worker_type}-${w.id}` === selectedValue
               );
+
+              setSelectedEpf(selected?.epf_no || "");
 
             }}
             sx={{
@@ -1126,10 +1155,10 @@ const printDailyReport = () => {
             {workers.map((w) => (
 
               <MenuItem
-                key={w.id}
-                value={w.id}
+                key={`${w.worker_type}-${w.id}`}
+                value={`${w.worker_type}-${w.id}`}
               >
-                {w.name}
+                {w.name} ({w.worker_type === "casual" ? "Casual Worker" : "Plantation Worker"})
               </MenuItem>
 
             ))}

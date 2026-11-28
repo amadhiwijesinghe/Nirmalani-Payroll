@@ -3045,7 +3045,13 @@ app.get("/full-system-report/:month", verifyToken, async (req, res) => {
 
 // ADD TEA COLLECTION
 app.post("/tea-collection", verifyToken, (req, res) => {
-  const { worker_id, date, kg, plantation } = req.body;
+  const {
+    worker_id,
+    worker_type = "plantation",
+    date,
+    kg,
+    plantation
+  } = req.body;
 
   if (!date || kg === undefined || !plantation) {
     return res.status(400).json({
@@ -3053,10 +3059,16 @@ app.post("/tea-collection", verifyToken, (req, res) => {
     });
   }
 
-  // Ingurupaththala needs a worker
-  if (plantation === "ingurupaththala" && !worker_id) {
+  // Ingurupaththala needs a valid worker and worker type
+  if (
+    plantation === "ingurupaththala" &&
+    (
+      !worker_id ||
+      !["plantation", "casual"].includes(worker_type)
+    )
+  ) {
     return res.status(400).json({
-      message: "Worker, date and KG are required for Ingurupaththala"
+      message: "A valid worker and worker type are required for Ingurupaththala"
     });
   }
 
@@ -3067,16 +3079,17 @@ app.post("/tea-collection", verifyToken, (req, res) => {
     INSERT INTO tea_collection
     (
       worker_id,
+      worker_type,
       date,
       kg,
       plantation
     )
-    VALUES (?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?)
   `;
 
   db.query(
     sql,
-    [workerValue, date, kg, plantation],
+    [workerValue, worker_type, date, kg, plantation],
     async (err, result) => {
       if (err) {
         console.log("Tea Collection Add Error:", err);
@@ -3113,13 +3126,18 @@ app.get("/tea-collection", verifyToken, (req, res) => {
     SELECT
       tc.id,
       tc.worker_id,
+      tc.worker_type,
       tc.date,
       tc.kg,
-      pw.name,
+      COALESCE(pw.name, cw.name) AS name,
       pw.epf_no
     FROM tea_collection tc
     LEFT JOIN plantation_workers pw
       ON pw.id = tc.worker_id
+    AND tc.worker_type = 'plantation'
+    LEFT JOIN casual_workers cw
+      ON cw.id = tc.worker_id
+    AND tc.worker_type = 'casual'
     WHERE tc.plantation = ?
     ORDER BY tc.date DESC
   `;
