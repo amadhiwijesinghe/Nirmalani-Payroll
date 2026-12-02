@@ -8137,7 +8137,7 @@ app.post(
       const workerTypes = [
         {
           key: "plantation",
-          label: "වතු සේවකයින්"
+          label: "තේ දළු කඩන සේවකයන් "
         },
         {
           key: "rubber",
@@ -8145,7 +8145,7 @@ app.post(
         },
         {
           key: "casual",
-          label: "දෛනික සේවකයින්"
+          label: "සිල්ලර සේවකයන් "
         }
       ];
 
@@ -8285,88 +8285,99 @@ app.post(
                   format('truetype');
             }
 
-            * { box-sizing: border-box; }
+            * {
+                box-sizing: border-box;
+              }
 
-            body {
-              font-family: AbhayaLibre, sans-serif;
-              color: #000;
-              font-size: 11px;
-              line-height: 1.8;
-              margin: 0;
-            }
+              body {
+                font-family: AbhayaLibre, sans-serif;
+                color: #000;
+                font-size: 14px;
+                line-height: 1.7;
+                margin: 0;
+              }
 
-            h1 {
-              text-align: center;
-              font-size: 19px;
-              margin-bottom: 5px;
-            }
+              h1 {
+                text-align: center;
+                font-size: 24px;
+                margin-bottom: 8px;
+              }
 
-            h2 {
-              font-size: 13px;
-              margin: 12px 0 6px;
-            }
+              h2 {
+                font-size: 19px;
+                margin: 14px 0 8px;
+              }
 
-            .subtitle {
-              text-align: center;
-              font-size: 24px;
-              font-weight: bold;
-              margin-bottom: 12px;
-            }
+              .subtitle {
+                text-align: center;
+                font-size: 26px;
+                font-weight: bold;
+                margin-bottom: 14px;
+              }
 
-            .period {
-              text-align: center;
-              margin-bottom: 8px;
-            }
+              .period {
+                text-align: center;
+                font-size: 15px;
+                margin-bottom: 12px;
+              }
 
-            .section {
-              border: 1px solid #000;
-              padding: 8px;
-              margin-bottom: 10px;
-            }
+              .section {
+                border: 1px solid #000;
+                padding: 10px;
+                margin-bottom: 12px;
+              }
 
-            table {
-              width: 100%;
-              border-collapse: collapse;
-            }
+              table {
+                width: 100%;
+                border-collapse: collapse;
+              }
 
-            th, td {
-              border: 1px solid #000;
-              padding: 7px 6px;
-              text-align: left;
-              line-height: 1.8;
-              vertical-align: middle;
-            }
+              th, td {
+                border: 1px solid #000;
+                padding: 9px 8px;
+                text-align: left;
+                font-size: 14px;
+                line-height: 1.7;
+                vertical-align: middle;
+              }
 
-            .notes {
-              min-height: 65px;
-              white-space: pre-wrap;
-              line-height: 1.7;
-            }
+              th {
+                font-weight: bold;
+              }
 
-            .total {
-              font-weight: bold;
-              text-align: right;
-              margin-top: 7px;
-            }
+              .notes {
+                min-height: 65px;
+                white-space: pre-wrap;
+                font-size: 14px;
+                line-height: 1.7;
+              }
 
-            .financial-grid {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 8px;
-            }
+              .total {
+                font-size: 17px;
+                font-weight: bold;
+                text-align: right;
+                margin-top: 9px;
+              }
 
-            .signature {
-              margin-top: 35px;
-              display: flex;
-              justify-content: space-between;
-            }
+              .financial-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+              }
 
-            .signature div {
-              width: 40%;
-              border-top: 1px solid #000;
-              padding-top: 5px;
-              text-align: center;
-            }
+              .signature {
+                margin-top: 35px;
+                display: flex;
+                justify-content: space-between;
+                font-size: 14px;
+              }
+
+              .signature div {
+                width: 40%;
+                border-top: 1px solid #000;
+                padding-top: 7px;
+                text-align: center;
+              }
           </style>
         </head>
 
