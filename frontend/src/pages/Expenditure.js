@@ -251,6 +251,11 @@ const categories = {
 
   const addExpense = async () => {
 
+      if (plantation === "nirmalani" && !bankAccount) {
+        alert("Please select a Payment Source");
+        return;
+      }
+
   if (
     transactionType === "Expense" &&
     (!category && !customCategory)
@@ -359,6 +364,11 @@ const categories = {
 };
 
 const updateExpense = async (id) => {
+
+    if (plantation === "nirmalani" && !bankAccount) {
+      alert("Please select a Payment Source");
+      return;
+  }
 
   try {
 
@@ -484,6 +494,10 @@ const nationsData = filteredData.filter(
   row => row.bank_account === "Nations Trust"
 );
 
+const cashSalesData = filteredData.filter(
+  row => row.bank_account === "Cash from Sales"
+);
+
 const getSummary = (rows) => {
 
   const opening = rows
@@ -528,6 +542,7 @@ const getSummary = (rows) => {
 };
 const sampathSummary = getSummary(sampathData);
 const nationsSummary = getSummary(nationsData);
+const cashSalesSummary = getSummary(cashSalesData);
 
   const printMonthlyReport = () => {
 
@@ -945,7 +960,7 @@ const nationsSummary = getSummary(nationsData);
             <TextField
                 select
                 fullWidth
-                label="Bank Account"
+                label="Payment Source"
                 value={bankAccount}
                 onChange={(e)=>setBankAccount(e.target.value)}
             >
@@ -955,6 +970,10 @@ const nationsSummary = getSummary(nationsData);
 
                 <MenuItem value="Nations Trust">
                     Nations Trust Bank
+                </MenuItem>
+
+                <MenuItem value="Cash from Sales">
+                    Cash from Sales
                 </MenuItem>
             </TextField>
         </Grid>
@@ -1201,6 +1220,7 @@ const nationsSummary = getSummary(nationsData);
                 <MenuItem value="">All Accounts</MenuItem>
                 <MenuItem value="Sampath">Sampath Bank</MenuItem>
                 <MenuItem value="Nations Trust">Nations Trust Bank</MenuItem>
+                <MenuItem value="Cash from Sales">Cash from Sales</MenuItem>
               </TextField>
             </Grid>
           )}
@@ -1274,7 +1294,7 @@ const nationsSummary = getSummary(nationsData);
 
               {plantation === "nirmalani" && (
                 <TableCell sx={{color:"#aaa"}}>
-                    Bank Account
+                    Payment Source
                 </TableCell>
                 )}
 
@@ -1403,6 +1423,9 @@ const nationsSummary = getSummary(nationsData);
                     onEdit={() => {
                       setEditingId(row.id);
 
+                      setBankAccount(row.bank_account || "");
+                      setTransactionType(row.transaction_type || "Expense");
+
                       setCategory(row.category);
 
                       setSubCategory(row.sub_category || "");
@@ -1435,7 +1458,7 @@ const nationsSummary = getSummary(nationsData);
               <TableRow>
 
                 <TableCell sx={{ color:"#aaa", fontWeight:"bold" }}>
-                  Bank Account
+                  Payment Source
                 </TableCell>
 
                 <TableCell sx={{ color:"#f59e0b", fontWeight:"bold" }}>
@@ -1503,6 +1526,28 @@ const nationsSummary = getSummary(nationsData);
                   Rs. {nationsSummary.balance.toFixed(2)}
                 </TableCell>
               </TableRow>
+
+              <TableRow>
+                <TableCell sx={{ color:"#fff" }}>
+                  Cash from Sales
+                </TableCell>
+
+                <TableCell sx={{ color:"#f59e0b" }}>
+                  Rs. {cashSalesSummary.opening.toFixed(2)}
+                </TableCell>
+
+                <TableCell sx={{ color:"#22c55e" }}>
+                  Rs. {cashSalesSummary.received.toFixed(2)}
+                </TableCell>
+
+                <TableCell sx={{ color:"#ef4444" }}>
+                  Rs. {cashSalesSummary.expense.toFixed(2)}
+                </TableCell>
+
+                <TableCell sx={{ color:"#38bdf8" }}>
+                    Rs. {cashSalesSummary.balance.toFixed(2)}
+                  </TableCell>
+                </TableRow>
             </TableBody>
           </Table>
         ) : (
