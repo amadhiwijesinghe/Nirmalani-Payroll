@@ -8,6 +8,8 @@ import MobileButton from "../components/mobile/MobileButton";
 import MobileInput from "../components/mobile/MobileInput";
 import { useMediaQuery } from "@mui/material";
 import {
+  Alert,
+  Snackbar,
   Box,
   Paper,
   Typography,
@@ -54,6 +56,24 @@ export default function AttendanceRegister({ plantation }) {
   const today = dayjs();
   const [isEditing, setIsEditing] = useState(true);
   const [isFinalized, setIsFinalized] = useState(false);
+  // Confirmation Dialog
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState("");
+  const [hasExistingAttendance, setHasExistingAttendance] = useState(false);
+  // Success / Failure Notifications
+const [notification, setNotification] = useState({
+    open: false,
+    message: "",
+    severity: "success"
+});
+
+const showNotification = (message, severity = "success") => {
+    setNotification({
+        open: true,
+        message,
+        severity
+    });
+};
   const [workerType, setWorkerType] = useState("all");
   const [selectedDay, setSelectedDay] = useState(dayjs().date());
   const [rubberDialogOpen, setRubberDialogOpen] = useState(false);
@@ -122,6 +142,8 @@ export default function AttendanceRegister({ plantation }) {
 // Load Attendance
 const loadAttendance = async () => {
 
+    let existingRecordsFound = false;
+
     // Clear previous month's/plantation's displayed data
     setAttendance({});
     setWorkCategories({});
@@ -140,6 +162,10 @@ const loadAttendance = async () => {
                 }
             }
         );
+
+        if (Array.isArray(res.data) && res.data.length > 0) {
+            existingRecordsFound = true;
+        }
 
         const normalAttendance = {};
 
@@ -191,6 +217,10 @@ const loadAttendance = async () => {
             }
         );
 
+        if (Array.isArray(rubberRes.data) && rubberRes.data.length > 0) {
+            existingRecordsFound = true;
+        }
+
         const rubberAttendance = {};
 
         rubberRes.data.forEach(row => {
@@ -234,6 +264,10 @@ const loadAttendance = async () => {
             }
         );
 
+        if (Array.isArray(machineRes.data) && machineRes.data.length > 0) {
+            existingRecordsFound = true;
+        }
+
         const machineObject = {};
 
         machineRes.data.forEach(row => {
@@ -270,6 +304,7 @@ const loadAttendance = async () => {
 
     }
 
+    setHasExistingAttendance(existingRecordsFound);
 };
 
 
@@ -444,7 +479,7 @@ const calculateKG = (liter, drc) => {
 };
 
 
-const saveAttendance = async () => {
+const executeSaveAttendance = async () => {
     try {
         const attendanceData = [];
 
@@ -478,7 +513,8 @@ const saveAttendance = async () => {
         }
 
         setIsEditing(false);
-        alert("Attendance Saved Successfully");
+        setHasExistingAttendance(true);
+        showNotification("Attendance saved successfully.", "success");
 
     } catch (err) {
         console.error(
@@ -486,13 +522,17 @@ const saveAttendance = async () => {
             err.response?.data || err
         );
 
-        alert("Error Saving Attendance");
+        showNotification("Failed to save attendance. Please try again.", "error");
     }
 };
 
+const saveAttendance = () => {
+    setConfirmAction(hasExistingAttendance ? "update" : "save");
+    setConfirmDialogOpen(true);
+};
 
 // Save Rubber Attendance
-const saveRubberAttendance = async () => {
+const executeSaveRubberAttendance = async () => {
 
     try {
 
@@ -513,23 +553,31 @@ const saveRubberAttendance = async () => {
 
         setRubberDialogOpen(false);
 
-        alert("Rubber attendance saved.");
+        showNotification("Rubber Tapper attendance saved successfully.", "success");
 
     } catch (err) {
 
         console.log(err);
 
-        alert(err.response?.data?.message || "Error");
+        showNotification(
+            err.response?.data?.message || "Failed to save Rubber Tapper attendance.",
+            "error"
+        );
 
     }
 
+};
+
+const saveRubberAttendance = () => {
+    setConfirmAction("rubber");
+    setConfirmDialogOpen(true);
 };
 
 // ===============================
 // SAVE MACHINE LABOUR ATTENDANCE
 // ===============================
 
-const saveMachineAttendance = async () => {
+const executeSaveMachineAttendance = async () => {
 
     if (!selectedWorker) {
         return;
@@ -539,7 +587,7 @@ const litres =
     Number(machineAttendance.oil_cans) || 0;
 
 if (litres <= 0) {
-    alert("Please enter the litres supplied.");
+    showNotification("Please enter the litres supplied.", "warning");
     return;
 }
 
@@ -580,12 +628,9 @@ const total = cans * rate;
         // Reload attendance data
         await loadAttendance();
 
-        alert(
-            `Machine Labour attendance saved.\n\n` +
-            `Litres Supplied: ${litres} L\n` +
-            `Number of Cans: ${cans.toFixed(2)}\n` +
-            `Rate per Can: Rs. 1,000\n` +
-            `Payment: Rs. ${total.toLocaleString()}`
+        showNotification(
+            `Machine Labour attendance saved successfully. Litres: ${litres} L | Cans: ${cans.toFixed(2)} | Payment: Rs. ${total.toLocaleString()}`,
+            "success"
         );
 
     } catch (error) {
@@ -595,12 +640,15 @@ const total = cans * rate;
             error.response?.data || error
         );
 
-        alert(
-            "Failed to save Machine Labour attendance."
-        );
+        showNotification("Failed to save Machine Labour attendance.", "error");
 
     }
 
+};
+
+const saveMachineAttendance = () => {
+    setConfirmAction("machine");
+    setConfirmDialogOpen(true);
 };
 
 // Load Attendance
@@ -630,13 +678,7 @@ const loadStatus = async () => {
 };
 
 // Finalize Attendance Function
-const finalizeAttendance = async () => {
-
-    const confirmFinalize = window.confirm(
-        `Finalize attendance for ${dayjs(`${year}-${month}-01`).format("MMMM YYYY")}?\n\nAfter finalizing, attendance will become read-only.`
-    );
-
-    if (!confirmFinalize) return;
+const executeFinalizeAttendance = async () => {
 
     try {
 
@@ -652,15 +694,38 @@ const finalizeAttendance = async () => {
         setIsFinalized(true);
         setIsEditing(false);
 
-        alert("Attendance Finalized Successfully.");
+        showNotification("Attendance finalized successfully.", "success");
 
     } catch (err) {
 
         console.log(err);
-        alert("Error Finalizing Attendance.");
+        showNotification("Failed to finalize attendance. Please try again.", "error");
 
     }
 
+};
+
+const finalizeAttendance = () => {
+    setConfirmAction("finalize");
+    setConfirmDialogOpen(true);
+};
+
+const handleConfirmAction = async () => {
+    setConfirmDialogOpen(false);
+
+    if (confirmAction === "save" || confirmAction === "update") {
+        await executeSaveAttendance();
+    } else if (confirmAction === "finalize") {
+        await executeFinalizeAttendance();
+    }
+    else if (confirmAction === "rubber") {
+        await executeSaveRubberAttendance();
+    }
+    else if (confirmAction === "machine") {
+        await executeSaveMachineAttendance();
+    }
+
+    setConfirmAction("");
 };
 
 // Filtered Workers
@@ -1941,6 +2006,82 @@ const isMobile = useMediaQuery("(max-width:900px)");
 
     </Dialog>
 
+    <Dialog
+        open={confirmDialogOpen}
+        onClose={() => {
+            setConfirmDialogOpen(false);
+            setConfirmAction("");
+        }}
+        maxWidth="xs"
+        fullWidth
+    >
+        <DialogTitle>
+            {confirmAction === "save"
+                ? "ARE YOU WANT TO SAVE THIS?"
+                : confirmAction === "update"
+                ? "ARE YOU WANT TO UPDATE THIS?"
+                : confirmAction === "rubber"
+                ? "ARE YOU WANT TO SAVE RUBBER ATTENDANCE?"
+                : confirmAction === "machine"
+                ? "ARE YOU WANT TO SAVE MACHINE LABOUR ATTENDANCE?"
+                : "ARE YOU WANT TO FINALIZE ATTENDANCE?"}
+        </DialogTitle>
+
+        <DialogContent>
+            <Typography>
+                {confirmAction === "save"
+                    ? "Are you sure you want to save attendance?"
+                    : confirmAction === "update"
+                    ? "Are you sure you want to update attendance?"
+                    : confirmAction === "rubber"
+                    ? "Are you sure you want to save Rubber Tapper attendance?"
+                    : confirmAction === "machine"
+                    ? "Are you sure you want to save Machine Labour attendance?"
+                    : "Are you sure you want to finalize attendance? After finalizing, attendance will become read-only."}
+            </Typography>
+        </DialogContent>
+
+        <DialogActions>
+            <MobileButton
+                color="secondary"
+                fullWidth={false}
+                onClick={() => {
+                    setConfirmDialogOpen(false);
+                    setConfirmAction("");
+                }}
+            >
+                NO
+            </MobileButton>
+
+            <MobileButton
+                color="primary"
+                fullWidth={false}
+                onClick={handleConfirmAction}
+            >
+                YES
+            </MobileButton>
+        </DialogActions>
+    </Dialog>
+
+    <Snackbar
+    open={notification.open}
+    autoHideDuration={4000}
+    onClose={() =>
+        setNotification((prev) => ({ ...prev, open: false }))
+    }
+    anchorOrigin={{ vertical: "top", horizontal: "right" }}
+>
+    <Alert
+        onClose={() =>
+            setNotification((prev) => ({ ...prev, open: false }))
+        }
+        severity={notification.severity}
+        variant="filled"
+        sx={{ width: "100%" }}
+    >
+        {notification.message}
+    </Alert>
+</Snackbar>
 
     </MobilePage>
   );
