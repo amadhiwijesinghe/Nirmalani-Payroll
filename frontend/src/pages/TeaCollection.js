@@ -437,24 +437,22 @@ const updateDistribution = async () => {
       0
     );
 // Tea Distribution Summary
-    const sawKg = distributionData
-      .filter(row => row.company === "SAW")
-      .reduce(
-        (sum, row) =>
-          sum + Number(row.kg || 0),
-        0
-      );
+const sawKg = distributionData
+  .filter(row => row.company === "SAW")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
 
-    const nildiyaKg = distributionData
-      .filter(row => row.company === "Nildiya")
-      .reduce(
-        (sum, row) =>
-          sum + Number(row.kg || 0),
-        0
-      );
+const nildiyaKg = distributionData
+  .filter(row => row.company === "Nildiya")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
 
-    const totalDistributed =
-      sawKg + nildiyaKg;
+const fairylandKg = distributionData
+  .filter(row => row.company === "Fairyland")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
+
+const totalDistributed =
+  plantation === "nirmalani"
+    ? fairylandKg
+    : sawKg + nildiyaKg;
 
     // Filtered Tea Distribution Summary
 const filteredDistributionData = distributionData.filter((row) => {
@@ -482,7 +480,14 @@ const filteredNildiyaKg = filteredDistributionData
   .filter(row => row.company === "Nildiya")
   .reduce((sum, row) => sum + Number(row.kg || 0), 0);
 
-const filteredTotalDistributed = filteredSawKg + filteredNildiyaKg;
+const filteredFairylandKg = filteredDistributionData
+  .filter(row => row.company === "Fairyland")
+  .reduce((sum, row) => sum + Number(row.kg || 0), 0);
+
+const filteredTotalDistributed =
+  plantation === "nirmalani"
+    ? filteredFairylandKg
+    : filteredSawKg + filteredNildiyaKg;
 
     const remainingStock =
       totalKg - totalDistributed;
@@ -620,23 +625,25 @@ const filteredTotalDistributed = filteredSawKg + filteredNildiyaKg;
                 </td>
                 </tr>
 
-                <tr>
-                  <td colspan="3">
-                    <b>SAW Distribution</b>
-                  </td>
-                  <td>
-                    <b>${sawKg.toFixed(2)}</b>
-                  </td>
-                </tr>
-
-                <tr>
-                  <td colspan="3">
-                    <b>Nildiya Distribution</b>
-                  </td>
-                  <td>
-                    <b>${nildiyaKg.toFixed(2)}</b>
-                  </td>
-                </tr>
+                ${
+                  plantation === "nirmalani"
+                    ? `
+                      <tr>
+                        <td colspan="3"><b>Fairyland Distribution</b></td>
+                        <td><b>${fairylandKg.toFixed(2)}</b></td>
+                      </tr>
+                    `
+                    : `
+                      <tr>
+                        <td colspan="3"><b>Semiland Distribution</b></td>
+                        <td><b>${sawKg.toFixed(2)}</b></td>
+                      </tr>
+                      <tr>
+                        <td colspan="3"><b>Nildiya Distribution</b></td>
+                        <td><b>${nildiyaKg.toFixed(2)}</b></td>
+                      </tr>
+                    `
+                }
 
                 <tr>
                   <td colspan="3">
@@ -850,23 +857,25 @@ const filteredTotalDistributed = filteredSawKg + filteredNildiyaKg;
               </td>
 
             </tr>
-            <tr>
-              <td colspan="3">
-                <b>SAW Distribution</b>
-              </td>
-              <td>
-                <b>${sawKg.toFixed(2)}</b>
-              </td>
-            </tr>
-
-            <tr>
-              <td colspan="3">
-                <b>Nildiya Distribution</b>
-              </td>
-              <td>
-                <b>${nildiyaKg.toFixed(2)}</b>
-              </td>
-            </tr>
+            ${
+  plantation === "nirmalani"
+    ? `
+      <tr>
+        <td colspan="3"><b>Fairyland Distribution</b></td>
+        <td><b>${fairylandKg.toFixed(2)}</b></td>
+      </tr>
+    `
+    : `
+      <tr>
+        <td colspan="3"><b>SAW Distribution</b></td>
+        <td><b>${sawKg.toFixed(2)}</b></td>
+      </tr>
+      <tr>
+        <td colspan="3"><b>Nildiya Distribution</b></td>
+        <td><b>${nildiyaKg.toFixed(2)}</b></td>
+      </tr>
+    `
+}
 
             <tr>
               <td colspan="3">
@@ -1271,7 +1280,7 @@ const printDailyReport = () => {
   </Grid>
 </Paper>
 
-{plantation === "ingurupaththala" && (
+{(plantation === "ingurupaththala" || plantation === "nirmalani") && (
   <>
 
       <Paper sx={{
@@ -1310,13 +1319,22 @@ const printDailyReport = () => {
                 Select Company
               </MenuItem>
 
-              <MenuItem value="SAW">
-                SAW
-              </MenuItem>
-
-              <MenuItem value="Nildiya">
-                Nildiya
-              </MenuItem>
+              {plantation === "nirmalani" ? (
+                <MenuItem value="Fairyland">
+                  Fairyland
+                </MenuItem>
+              ) : (
+                <>
+                  {plantation === "nirmalani" ? (
+                    <MenuItem value="Fairyland">Fairyland</MenuItem>
+                  ) : (
+                    <>
+                      <MenuItem value="SAW">Semidal</MenuItem>
+                      <MenuItem value="Nildiya">Nildiya</MenuItem>
+                    </>
+                  )}
+                </>
+              )}
             </Select>
           </Grid>
 
@@ -1465,17 +1483,36 @@ const printDailyReport = () => {
 
             </TableRow>
 
-            <TableRow>
+            {plantation === "nirmalani" ? (
+              <TableRow>
+                <TableCell sx={{ color: "#fff" }}>
+                  Fairyland
+                </TableCell>
+                <TableCell sx={{ color: "#22c55e" }}>
+                  {filteredFairylandKg.toFixed(2)}
+                </TableCell>
+              </TableRow>
+            ) : (
+              <>
+                <TableRow>
+                  <TableCell sx={{ color: "#fff" }}>
+                    Semidal
+                  </TableCell>
+                  <TableCell sx={{ color: "#22c55e" }}>
+                    {filteredSawKg.toFixed(2)}
+                  </TableCell>
+                </TableRow>
 
-              <TableCell sx={{ color:"#fff" }}>
-                Nildiya
-              </TableCell>
-
-              <TableCell sx={{ color:"#22c55e" }}>
-                {filteredNildiyaKg.toFixed(2)}
-              </TableCell>
-
-            </TableRow>
+                <TableRow>
+                  <TableCell sx={{ color: "#fff" }}>
+                    Nildiya
+                  </TableCell>
+                  <TableCell sx={{ color: "#22c55e" }}>
+                    {filteredNildiyaKg.toFixed(2)}
+                  </TableCell>
+                </TableRow>
+              </>
+            )}
 
             <TableRow>
 
