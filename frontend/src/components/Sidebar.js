@@ -30,6 +30,7 @@ import GroupWorkIcon from '@mui/icons-material/GroupWork';
 import GrassIcon from '@mui/icons-material/Grass';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PropaneTankIcon from '@mui/icons-material/PropaneTank';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 
 const drawerWidth = 240;
 
@@ -82,6 +83,7 @@ export default function Sidebar({
     { label: "Financial Dashboard", value: "financialdashboard", icon: <AccountBalanceWalletIcon />},
 
     { label: "Reports", value: "reports", icon: <ReceiptIcon /> },
+    { label: "Year Plan", value: "yearplan", icon: <CalendarMonthIcon /> },
     ...(user?.role === "admin"
       ? [
                     {

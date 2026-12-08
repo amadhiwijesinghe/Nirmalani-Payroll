@@ -8,7 +8,10 @@ import {
   Grid,
   MenuItem,
   LinearProgress,
-  Divider
+  Divider,
+  Checkbox,
+  FormControlLabel,
+  Button
 } from "@mui/material";
 
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
@@ -25,7 +28,7 @@ import ResponsiveCard from "../components/mobile/ResponsiveCard";
 const API =
   process.env.REACT_APP_API_URL || "https://nirmalani-payroll-production.up.railway.app";
 
-export default function Dashboard({ plantation }) {
+export default function Dashboard({ plantation, setPage }) {
 
   const currentMonth = dayjs().format("YYYY-MM");
 
@@ -49,6 +52,13 @@ export default function Dashboard({ plantation }) {
 
   const [rubberSummary, setRubberSummary] =
     useState({ totalRequired: 0 });
+
+  // YEAR PLAN
+  const currentYear = dayjs().year();
+  const currentPlanMonth = dayjs().month() + 1;
+
+  const [yearPlanTasks, setYearPlanTasks] = useState([]);
+  const [yearPlanLoading, setYearPlanLoading] = useState(true);
 
 
   // =========================
@@ -169,6 +179,91 @@ export default function Dashboard({ plantation }) {
 
   };
 
+  // =========================
+// YEAR PLAN
+// =========================
+
+const fetchYearPlan = async () => {
+  try {
+    setYearPlanLoading(true);
+
+    const token = localStorage.getItem("token");
+
+    const response = await axios.get(
+      `${API}/year-plan/${currentYear}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    setYearPlanTasks(response.data.tasks || []);
+
+  } catch (error) {
+    console.error(
+      "Year Plan fetch error:",
+      error.response?.data || error
+    );
+
+    setYearPlanTasks([]);
+
+  } finally {
+    setYearPlanLoading(false);
+  }
+};
+
+useEffect(() => {
+  fetchYearPlan();
+}, []);
+
+const handleTaskCompletion = async (taskId, isCompleted) => {
+  try {
+    const token = localStorage.getItem("token");
+
+    await axios.put(
+      `${API}/year-plan/${taskId}/completion`,
+      {
+        is_completed: isCompleted
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    await fetchYearPlan();
+
+  } catch (error) {
+    console.error(
+      "Year Plan completion error:",
+      error.response?.data || error
+    );
+
+    alert("Unable to update task completion. Please try again.");
+  }
+};
+
+// =========================
+// YEAR PLAN CALCULATIONS
+// =========================
+
+const currentMonthTasks = yearPlanTasks.filter(
+  (task) => Number(task.month) === currentPlanMonth
+);
+
+const completedPlanTasks = currentMonthTasks.filter(
+  (task) => Boolean(Number(task.is_completed))
+).length;
+
+const pendingPlanTasks =
+  currentMonthTasks.length - completedPlanTasks;
+
+const planProgress =
+  currentMonthTasks.length > 0
+    ? (completedPlanTasks / currentMonthTasks.length) * 100
+    : 0;
 
   // =========================
   // CALCULATIONS
@@ -399,6 +494,144 @@ export default function Dashboard({ plantation }) {
         </Box>
 
       </ResponsiveCard>
+
+      {/* ================================= */}
+{/* YEAR PLAN SUMMARY */}
+{/* ================================= */}
+
+<ResponsiveCard
+  sx={{
+    mt: 3,
+    p: 3,
+    border: "1px solid rgba(255,255,255,0.10)",
+    background:
+      "linear-gradient(135deg, rgba(34,197,94,0.12), rgba(15,23,42,0.95))"
+  }}
+>
+  <Box
+    sx={{
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: { xs: "flex-start", sm: "center" },
+      flexDirection: { xs: "column", sm: "row" },
+      gap: 2
+    }}
+  >
+    <Box>
+      <Typography
+        sx={{
+          color: "#86efac",
+          fontWeight: 800,
+          fontSize: "0.8rem",
+          letterSpacing: 1.2
+        }}
+      >
+        YEAR PLAN {currentYear}
+      </Typography>
+
+      <Typography
+        sx={{
+          color: "#fff",
+          fontWeight: 800,
+          fontSize: "1.3rem",
+          mt: 0.5
+        }}
+      >
+        {dayjs().format("MMMM")} Tasks
+      </Typography>
+
+      <Typography sx={{ color: "#94a3b8", mt: 0.5 }}>
+        {completedPlanTasks} of {currentMonthTasks.length} tasks completed
+      </Typography>
+    </Box>
+
+    <Button
+      variant="contained"
+      onClick={() => setPage("yearplan")}
+      sx={{
+        background: "#16a34a",
+        fontWeight: 700,
+        "&:hover": { background: "#15803d" }
+      }}
+    >
+      View Year Plan
+    </Button>
+  </Box>
+
+  {yearPlanLoading ? (
+    <Typography sx={{ color: "#94a3b8", mt: 2 }}>
+      Loading Year Plan...
+    </Typography>
+  ) : currentMonthTasks.length === 0 ? (
+    <Typography sx={{ color: "#94a3b8", mt: 2 }}>
+      No tasks planned for this month.
+    </Typography>
+  ) : (
+    <>
+      <LinearProgress
+        variant="determinate"
+        value={planProgress}
+        sx={{
+          mt: 2,
+          height: 8,
+          borderRadius: 5,
+          background: "rgba(255,255,255,0.08)",
+          "& .MuiLinearProgress-bar": {
+            backgroundColor: "#22c55e",
+            borderRadius: 5
+          }
+        }}
+      />
+
+      <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+        {currentMonthTasks.map((task) => (
+          <Box
+            key={task.id}
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              p: 1,
+              borderRadius: 2,
+              background: "rgba(255,255,255,0.04)"
+            }}
+          >
+            <Checkbox
+              checked={Boolean(Number(task.is_completed))}
+              onChange={(e) =>
+                handleTaskCompletion(task.id, e.target.checked)
+              }
+              sx={{
+                color: "#64748b",
+                "&.Mui-checked": { color: "#22c55e" }
+              }}
+            />
+
+            <Typography
+              sx={{
+                flex: 1,
+                color: task.is_completed ? "#94a3b8" : "#e2e8f0",
+                textDecoration: task.is_completed ? "line-through" : "none"
+              }}
+            >
+              {task.task}
+            </Typography>
+
+            <Typography
+              sx={{
+                color: task.is_completed ? "#22c55e" : "#fbbf24",
+                fontSize: "0.75rem",
+                fontWeight: 700
+              }}
+            >
+              {Boolean(Number(task.is_completed)) ? "Completed" : "Pending"}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </>
+  )}
+</ResponsiveCard>
 
 
       {/* ================================= */}

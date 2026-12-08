@@ -8609,6 +8609,484 @@ app.post(
   }
 );
 
+
+// ================= YEAR PLAN API =================
+
+// Get all tasks for a selected year
+app.get("/year-plan/:year", verifyToken, async (req, res) => {
+  try {
+    const year = Number(req.params.year);
+
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid year."
+      });
+    }
+
+    const [tasks] = await db.promise().execute(
+      `SELECT *
+       FROM year_plan_tasks
+       WHERE plan_year = ?
+       ORDER BY month ASC, id ASC`,
+      [year]
+    );
+
+    return res.status(200).json({
+      success: true,
+      tasks
+    });
+
+  } catch (error) {
+    console.error("Fetch Year Plan error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch Year Plan tasks."
+    });
+  }
+});
+
+
+// Add a new Year Plan task
+app.post("/year-plan", verifyToken, async (req, res) => {
+  try {
+    const { plan_year, month, task } = req.body;
+
+    const year = Number(plan_year);
+    const monthNumber = Number(month);
+    const taskText = typeof task === "string" ? task.trim() : "";
+
+    if (
+      !Number.isInteger(year) ||
+      year < 2000 ||
+      year > 2100 ||
+      !Number.isInteger(monthNumber) ||
+      monthNumber < 1 ||
+      monthNumber > 12 ||
+      !taskText
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid year, month and task."
+      });
+    }
+
+    const [result] = await db.promise().execute(
+      `INSERT INTO year_plan_tasks
+       (plan_year, month, task, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        year,
+        monthNumber,
+        taskText,
+        req.user.id,
+        req.user.id
+      ]
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Year Plan task added successfully.",
+      task: {
+        id: result.insertId,
+        plan_year: year,
+        month: monthNumber,
+        task: taskText
+      }
+    });
+
+  } catch (error) {
+    console.error("Add Year Plan task error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to add Year Plan task."
+    });
+  }
+});
+
+
+// Update an existing Year Plan task
+app.put("/year-plan/:id", verifyToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const taskText =
+      typeof req.body.task === "string" ? req.body.task.trim() : "";
+
+    if (!Number.isInteger(id) || id <= 0 || !taskText) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid task ID and task."
+      });
+    }
+
+    const [result] = await db.promise().execute(
+      `UPDATE year_plan_tasks
+       SET task = ?, updated_by = ?
+       WHERE id = ?`,
+      [taskText, req.user.id, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Year Plan task not found."
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Year Plan task updated successfully."
+    });
+
+  } catch (error) {
+    console.error("Update Year Plan task error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update Year Plan task."
+    });
+  }
+});
+
+
+// Mark a Year Plan task as completed or incomplete
+app.put("/year-plan/:id/completion", verifyToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { is_completed } = req.body;
+
+    if (
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      typeof is_completed !== "boolean"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task ID or completion status."
+      });
+    }
+
+    const [result] = await db.promise().execute(
+      `UPDATE year_plan_tasks
+       SET
+         is_completed = ?,
+         completed_by = ?,
+         completed_at = ?
+       WHERE id = ?`,
+      [
+        is_completed ? 1 : 0,
+        is_completed ? req.user.id : null,
+        is_completed ? new Date() : null,
+        id
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      const [existing] = await db.promise().execute(
+        "SELECT id FROM year_plan_tasks WHERE id = ?",
+        [id]
+      );
+
+      if (existing.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Year Plan task not found."
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: is_completed
+        ? "Task marked as completed."
+        : "Task marked as incomplete."
+    });
+
+  } catch (error) {
+    console.error("Update Year Plan completion error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update task completion status."
+    });
+  }
+});
+
+// Delete a Year Plan task
+app.delete("/year-plan/:id", verifyToken, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task ID."
+      });
+    }
+
+    const [result] = await db.promise().execute(
+      "DELETE FROM year_plan_tasks WHERE id = ?",
+      [id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Year Plan task not found."
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Year Plan task deleted successfully."
+    });
+
+  } catch (error) {
+    console.error("Delete Year Plan task error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to delete Year Plan task."
+    });
+  }
+});
+
+
+// Generate and save a Year Plan PDF report
+app.post("/year-plan/:year/pdf", verifyToken, async (req, res) => {
+  let browser;
+
+  try {
+    const year = Number(req.params.year);
+
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Year Plan year."
+      });
+    }
+
+    // Retrieve tasks for the selected year
+    const [tasks] = await db.promise().execute(
+      `SELECT month, task
+       FROM year_plan_tasks
+       WHERE plan_year = ?
+       ORDER BY month ASC, id ASC`,
+      [year]
+    );
+
+    const monthNames = [
+      "January", "February", "March", "April",
+      "May", "June", "July", "August",
+      "September", "October", "November", "December"
+    ];
+
+    // Escape task text before placing it inside HTML
+    const escapeHtml = (value) =>
+      String(value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[character]);
+
+    const monthlySections = monthNames.map((monthName, index) => {
+      const monthTasks = tasks.filter(
+        (item) => Number(item.month) === index + 1
+      );
+
+      return `
+        <section>
+          <h2>${monthName}</h2>
+          ${
+            monthTasks.length
+              ? `<ol>
+                  ${monthTasks.map(item =>
+                    `<li>${escapeHtml(item.task)}</li>`
+                  ).join("")}
+                 </ol>`
+              : "<p class='empty'>No tasks added.</p>"
+          }
+        </section>
+      `;
+    }).join("");
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            padding: 25px;
+            color: #222;
+          }
+          h1 {
+            text-align: center;
+            margin-bottom: 5px;
+          }
+          .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+          }
+          section {
+            margin-bottom: 22px;
+            page-break-inside: avoid;
+          }
+          h2 {
+            background: #e8f3ec;
+            padding: 10px;
+            border-left: 4px solid #26734d;
+          }
+          li {
+            margin-bottom: 8px;
+          }
+          .empty {
+            color: #888;
+            font-style: italic;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>NIRMALANI</h1>
+        <div class="subtitle">YEAR PLAN - ${year}</div>
+        ${monthlySections}
+      </body>
+      </html>
+    `;
+
+    // Generate PDF using existing Puppeteer installation
+    browser = await puppeteer.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"]
+    });
+
+    const page = await browser.newPage();
+
+    await page.setContent(html, {
+      waitUntil: "networkidle0"
+    });
+
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: {
+        top: "15mm",
+        bottom: "15mm",
+        left: "15mm",
+        right: "15mm"
+      }
+    });
+
+    await browser.close();
+    browser = null;
+
+    // Upload PDF to AWS S3
+    const fileName = `Year-Plan-${year}.pdf`;
+
+    const s3Key = await uploadToS3({
+      originalname: fileName,
+      mimetype: "application/pdf",
+      buffer: Buffer.from(pdfBuffer)
+    }, "year-plans");
+
+    // Save report details in MySQL
+    const [result] = await db.promise().execute(
+      `INSERT INTO year_plan_reports
+       (plan_year, file_name, s3_key, created_by)
+       VALUES (?, ?, ?, ?)`,
+      [year, fileName, s3Key, req.user.id]
+    );
+
+    // Create a temporary download link
+    const downloadUrl = await getSignedS3Url(s3Key);
+
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "GENERATE",
+      module: "Year Plan",
+      recordId: result.insertId,
+      description: `Generated Year Plan PDF for ${year}`
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Year Plan PDF generated and saved successfully.",
+      report: {
+        id: result.insertId,
+        plan_year: year,
+        file_name: fileName,
+        download_url: downloadUrl
+      }
+    });
+
+  } catch (error) {
+    console.error("Year Plan PDF generation error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to generate Year Plan PDF."
+    });
+
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+  }
+});
+
+// Get previously generated Year Plan PDF reports
+app.get("/year-plan/:year/reports", verifyToken, async (req, res) => {
+  try {
+    const year = Number(req.params.year);
+
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Year Plan year."
+      });
+    }
+
+    const [reports] = await db.promise().execute(
+      `SELECT id, plan_year, file_name, s3_key, created_at
+       FROM year_plan_reports
+       WHERE plan_year = ?
+       ORDER BY created_at DESC`,
+      [year]
+    );
+
+    // Generate a temporary download link for each saved PDF
+    const reportsWithLinks = await Promise.all(
+      reports.map(async (report) => ({
+        id: report.id,
+        plan_year: report.plan_year,
+        file_name: report.file_name,
+        created_at: report.created_at,
+        download_url: await getSignedS3Url(report.s3_key)
+      }))
+    );
+
+    return res.status(200).json({
+      success: true,
+      reports: reportsWithLinks
+    });
+
+  } catch (error) {
+    console.error("Fetch Year Plan reports error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch Year Plan reports."
+    });
+  }
+});
+
 // ================= SERVER =================
 
 const PORT = process.env.PORT || 5000;
