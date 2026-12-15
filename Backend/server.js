@@ -7851,11 +7851,16 @@ app.post(
         `
         SELECT
           CASE
-            WHEN worker_type = 'plantation'
-              AND work_category = 'casual_work'
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'tea_plucking'
+            THEN 'plantation'
+
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'casual_work'
             THEN 'casual'
+
             ELSE worker_type
-          END AS worker_type,
+        END AS worker_type,
 
           COUNT(DISTINCT worker_id) AS workers,
 
@@ -7870,11 +7875,16 @@ app.post(
 
         GROUP BY
           CASE
-            WHEN worker_type = 'plantation'
-              AND work_category = 'casual_work'
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'tea_plucking'
+            THEN 'plantation'
+
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'casual_work'
             THEN 'casual'
+
             ELSE worker_type
-          END
+        END
         `,
         [plantation, startDate, endDate]
       );
@@ -7912,11 +7922,16 @@ app.post(
           worker_id,
 
           CASE
-            WHEN worker_type = 'plantation'
-              AND work_category = 'casual_work'
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'tea_plucking'
+            THEN 'plantation'
+
+            WHEN worker_type IN ('plantation', 'casual')
+                AND work_category = 'casual_work'
             THEN 'casual'
+
             ELSE worker_type
-          END AS worker_type
+        END AS worker_type
 
         FROM attendance_register
 
