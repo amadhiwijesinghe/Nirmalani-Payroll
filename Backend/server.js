@@ -8960,12 +8960,16 @@ app.get("/year-plan/:year", verifyToken, async (req, res) => {
 // Add a new Year Plan task
 app.post("/year-plan", verifyToken, async (req, res) => {
   try {
-    const { plan_year, month, task, land_id } = req.body;
+    const { plan_year, month, task, land_id, estimated_cost } = req.body;
 
     const year = Number(plan_year);
     const monthNumber = Number(month);
     const taskText = typeof task === "string" ? task.trim() : "";
     const landId = Number(land_id);
+    const estimatedCost =
+      estimated_cost === "" || estimated_cost === null || estimated_cost === undefined
+        ? null
+        : Number(estimated_cost);
 
     if (
       !Number.isInteger(year) ||
@@ -8976,7 +8980,9 @@ app.post("/year-plan", verifyToken, async (req, res) => {
       monthNumber > 12 ||
       !taskText ||
       !Number.isInteger(landId) ||
-      landId <= 0
+      landId <= 0 ||
+      estimatedCost !== null &&
+      (!Number.isFinite(estimatedCost) || estimatedCost < 0)
     ) {
       return res.status(400).json({
         success: false,
@@ -8999,13 +9005,14 @@ app.post("/year-plan", verifyToken, async (req, res) => {
 
     const [result] = await db.promise().execute(
       `INSERT INTO year_plan_tasks
-       (plan_year, month, task, land_id, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      (plan_year, month, task, land_id, estimated_cost, created_by, updated_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         year,
         monthNumber,
         taskText,
         landId,
+        estimatedCost,
         req.user.id,
         req.user.id
       ]
@@ -9019,7 +9026,8 @@ app.post("/year-plan", verifyToken, async (req, res) => {
         plan_year: year,
         month: monthNumber,
         task: taskText,
-        land_id: landId
+        land_id: landId,
+        estimated_cost: estimatedCost
       }
     });
 
@@ -9040,7 +9048,20 @@ app.put("/year-plan/:id", verifyToken, async (req, res) => {
     const taskText =
       typeof req.body.task === "string" ? req.body.task.trim() : "";
 
-    if (!Number.isInteger(id) || id <= 0 || !taskText) {
+      const estimatedCost =
+        req.body.estimated_cost === "" ||
+        req.body.estimated_cost === null ||
+        req.body.estimated_cost === undefined
+          ? null
+          : Number(req.body.estimated_cost);
+
+    if (
+      !Number.isInteger(id) ||
+      id <= 0 ||
+      !taskText ||
+      (estimatedCost !== null &&
+        (!Number.isFinite(estimatedCost) || estimatedCost < 0))
+    ) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid task ID and task."
@@ -9049,9 +9070,9 @@ app.put("/year-plan/:id", verifyToken, async (req, res) => {
 
     const [result] = await db.promise().execute(
       `UPDATE year_plan_tasks
-       SET task = ?, updated_by = ?
-       WHERE id = ?`,
-      [taskText, req.user.id, id]
+      SET task = ?, estimated_cost = ?, updated_by = ?
+      WHERE id = ?`,
+      [taskText, estimatedCost, req.user.id, id]
     );
 
     if (result.affectedRows === 0) {

@@ -255,6 +255,11 @@ const currentMonthTasks = yearPlanTasks.filter(
   (task) => Number(task.month) === currentPlanMonth
 );
 
+const currentMonthEstimatedBudget = currentMonthTasks.reduce(
+  (total, task) => total + (Number(task.estimated_cost) || 0),
+  0
+);
+
 const completedPlanTasks = currentMonthTasks.filter(
   (task) => Boolean(Number(task.is_completed))
 ).length;
@@ -544,6 +549,17 @@ const planProgress =
 
       <Typography sx={{ color: "#94a3b8", mt: 0.5 }}>
         {completedPlanTasks} of {currentMonthTasks.length} tasks completed
+      </Typography>
+
+      <Typography
+        sx={{
+          color: "#4ade80",
+          fontWeight: 800,
+          fontSize: "1rem",
+          mt: 1
+        }}
+      >
+        Monthly Estimated Budget: {formatMoney(currentMonthEstimatedBudget)}
       </Typography>
     </Box>
 

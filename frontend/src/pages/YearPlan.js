@@ -56,10 +56,12 @@ export default function YearPlan({ setPage, plantation }) {
   const [loading, setLoading] = useState(true);
   const [openTaskDialog, setOpenTaskDialog] = useState(false);
   const [newTasks, setNewTasks] = useState([""]);
+  const [newTaskCosts, setNewTaskCosts] = useState([""]);
   const [savingTask, setSavingTask] = useState(false);
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [editTaskText, setEditTaskText] = useState("");
+  const [editTaskCost, setEditTaskCost] = useState("");
   const [updatingTask, setUpdatingTask] = useState(false);
   const [generatingPDF, setGeneratingPDF] = useState(false);
   const [reports, setReports] = useState([]);
@@ -372,9 +374,11 @@ const handleDeleteLand = async (land) => {
 
 const handleAddTask = async () => {
   const validTasks = newTasks
-  
-    .map(task => task.trim())
-    .filter(task => task !== "");
+    .map((task, index) => ({
+      task: task.trim(),
+      estimated_cost: newTaskCosts[index] || ""
+    }))
+    .filter(item => item.task !== "");
 
   if (!selectedLandId) {
     alert("Please select a land.");
@@ -392,15 +396,19 @@ const handleAddTask = async () => {
     const token = localStorage.getItem("token");
 
     await Promise.all(
-      validTasks.map(task =>
+      validTasks.map(item =>
         axios.post(
           `${API}/year-plan`,
           {
             plan_year: selectedYear,
             month: selectedMonth,
-            task: task,
-            land_id: Number(selectedLandId)
-        },
+            task: item.task,
+            land_id: Number(selectedLandId),
+            estimated_cost:
+              item.estimated_cost === ""
+                ? null
+                : Number(item.estimated_cost)
+          },
           {
             headers: {
               Authorization: `Bearer ${token}`
@@ -411,6 +419,7 @@ const handleAddTask = async () => {
     );
 
     setNewTasks([""]);
+    setNewTaskCosts([""]);
     setOpenTaskDialog(false);
 
     await fetchTasks();
@@ -467,7 +476,11 @@ const handleEditTask = async () => {
     await axios.put(
       `${API}/year-plan/${editingTask.id}`,
       {
-        task: editTaskText.trim()
+        task: editTaskText.trim(),
+        estimated_cost:
+          editTaskCost === ""
+            ? null
+            : Number(editTaskCost)
       },
       {
         headers: {
@@ -479,6 +492,7 @@ const handleEditTask = async () => {
     setOpenEditDialog(false);
     setEditingTask(null);
     setEditTaskText("");
+    setEditTaskCost("");
 
     await fetchTasks();
 
@@ -531,6 +545,36 @@ const handleDeleteTask = async (taskId) => {
 
   const selectedMonthTasks = tasks.filter(
     task => Number(task.month) === selectedMonth
+  );
+
+  const selectedMonthEstimatedBudget = selectedMonthTasks.reduce(
+    (total, task) => total + (Number(task.estimated_cost) || 0),
+    0
+  );
+
+  const annualEstimatedBudget = tasks.reduce(
+    (total, task) => total + (Number(task.estimated_cost) || 0),
+    0
+  );
+
+  const landBudgetSummary = Object.values(
+    tasks.reduce((summary, task) => {
+      const landId = task.land_id;
+
+      if (!landId) return summary;
+
+      if (!summary[landId]) {
+        summary[landId] = {
+          land_name: task.land_name || "Unknown Land",
+          land_extent: task.land_extent,
+          total: 0
+        };
+      }
+
+      summary[landId].total += Number(task.estimated_cost) || 0;
+
+      return summary;
+    }, {})
   );
 
   const completedSelectedMonthTasks = selectedMonthTasks.filter(
@@ -676,6 +720,77 @@ const handleDeleteTask = async (taskId) => {
     <Typography variant="h6" fontWeight={700} color="#ffffff">
       Annual Plan Overview
     </Typography>
+  </Box>
+
+  <Box
+    sx={{
+      mb: 2,
+      p: 2,
+      borderRadius: 2,
+      background: "#0f172a",
+      border: "1px solid #334155"
+    }}
+  >
+    <Typography variant="body2" color="#94a3b8">
+      Annual Estimated Budget – {selectedYear}
+    </Typography>
+
+    <Typography
+      variant="h5"
+      fontWeight={800}
+      color="#4ade80"
+    >
+      Rs. {annualEstimatedBudget.toLocaleString("en-LK")}
+    </Typography>
+  </Box>
+
+  <Box
+    sx={{
+      mb: 2,
+      p: 2,
+      borderRadius: 2,
+      background: "#0f172a",
+      border: "1px solid #334155"
+    }}
+  >
+    <Typography
+      variant="subtitle1"
+      fontWeight={700}
+      color="#ffffff"
+      mb={1.5}
+    >
+      Land-wise Estimated Budget
+    </Typography>
+
+    {landBudgetSummary.length === 0 ? (
+      <Typography variant="body2" color="#94a3b8">
+        No land-wise budget estimates available.
+      </Typography>
+    ) : (
+      landBudgetSummary.map((land, index) => (
+        <Box
+          key={index}
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center"
+          gap={2}
+          sx={{ mb: 1 }}
+        >
+          <Typography variant="body2" color="#cbd5e1">
+            {land.land_name}
+            {land.land_extent ? ` (${land.land_extent} Acres)` : ""}
+          </Typography>
+
+          <Typography
+            variant="body2"
+            fontWeight={700}
+            color="#4ade80"
+          >
+            Rs. {land.total.toLocaleString("en-LK")}
+          </Typography>
+        </Box>
+      ))
+    )}
   </Box>
 
   <Box
@@ -894,6 +1009,15 @@ const handleDeleteTask = async (taskId) => {
         Pending
       </Typography>
     </Grid>
+
+    <Grid item xs={12} sm={4}>
+      <Typography variant="h5" fontWeight={800} color="#fbbf24">
+        Rs. {selectedMonthEstimatedBudget.toLocaleString("en-LK")}
+      </Typography>
+      <Typography variant="caption" color="#94a3b8">
+        Monthly Estimated Budget
+      </Typography>
+    </Grid>
   </Grid>
 
   <Box
@@ -1017,6 +1141,22 @@ const handleDeleteTask = async (taskId) => {
             </Typography>
           )}
 
+          {task.estimated_cost !== null &&
+            task.estimated_cost !== undefined &&
+            task.estimated_cost !== "" && (
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "#fbbf24",
+                  display: "block",
+                  mt: 0.5,
+                  fontWeight: 700
+                }}
+              >
+                Estimated Cost: Rs. {Number(task.estimated_cost).toLocaleString("en-LK")}
+              </Typography>
+            )}
+
           <Typography
             variant="caption"
             sx={{
@@ -1037,6 +1177,7 @@ const handleDeleteTask = async (taskId) => {
             onClick={() => {
               setEditingTask(task);
               setEditTaskText(task.task);
+              setEditTaskCost(task.estimated_cost ?? "");
               setOpenEditDialog(true);
             }}
           >
@@ -1307,12 +1448,30 @@ const handleDeleteTask = async (taskId) => {
                 }}
             />
 
+            <TextField
+              type="number"
+              label="Estimated Cost (Rs.)"
+              placeholder="Optional"
+              value={newTaskCosts[index] || ""}
+              onChange={(e) => {
+                  const updatedCosts = [...newTaskCosts];
+                  updatedCosts[index] = e.target.value;
+                  setNewTaskCosts(updatedCosts);
+              }}
+              inputProps={{ min: 0, step: 0.01 }}
+              sx={{ minWidth: 160 }}
+          />
+
             {newTasks.length > 1 && (
                 <IconButton
                 color="error"
                 onClick={() => {
                     setNewTasks(
                     newTasks.filter((_, i) => i !== index)
+                    );
+
+                    setNewTaskCosts(
+                      newTaskCosts.filter((_, i) => i !== index)
                     );
                 }}
                 >
@@ -1324,7 +1483,10 @@ const handleDeleteTask = async (taskId) => {
 
         <Button
             startIcon={<AddIcon />}
-            onClick={() => setNewTasks([...newTasks, ""])}
+            onClick={() => {
+              setNewTasks([...newTasks, ""]);
+              setNewTaskCosts([...newTaskCosts, ""]);
+            }}
             sx={{ mt: 1 }}
         >
             Add Another Task
@@ -1381,6 +1543,17 @@ const handleDeleteTask = async (taskId) => {
         value={editTaskText}
         onChange={(e) => setEditTaskText(e.target.value)}
         sx={{ mt: 1 }}
+        />
+
+        <TextField
+          fullWidth
+          type="number"
+          label="Estimated Cost (Rs.)"
+          placeholder="Optional"
+          value={editTaskCost}
+          onChange={(e) => setEditTaskCost(e.target.value)}
+          inputProps={{ min: 0, step: 0.01 }}
+          sx={{ mt: 2 }}
         />
     </DialogContent>
 
