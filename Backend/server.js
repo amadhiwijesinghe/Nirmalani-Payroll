@@ -8624,13 +8624,286 @@ app.post(
   }
 );
 
+// ================= YEAR PLAN LAND MANAGEMENT =================
+
+// Get all registered lands
+app.get("/year-plan/lands", verifyToken, async (req, res) => {
+  try {
+    const [lands] = await db.promise().execute(
+      `SELECT *
+       FROM year_plan_lands
+       ORDER BY plantation ASC, land_name ASC`
+    );
+
+    return res.json({
+      success: true,
+      lands
+    });
+
+  } catch (error) {
+    console.error("Fetch Year Plan lands error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch registered lands."
+    });
+  }
+});
+
+
+// Register a new land
+app.post("/year-plan/lands", verifyToken, async (req, res) => {
+  try {
+    const { plantation, land_name, extent } = req.body;
+
+    const cleanPlantation =
+      typeof plantation === "string" ? plantation.trim().toLowerCase() : "";
+
+    const cleanLandName =
+      typeof land_name === "string" ? land_name.trim() : "";
+
+    const landExtent = Number(extent);
+
+    if (
+      !["nirmalani", "ingurupaththala"].includes(cleanPlantation) ||
+      !cleanLandName ||
+      cleanLandName.length > 255 ||
+      !Number.isFinite(landExtent) ||
+      landExtent <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid plantation, land name and extent."
+      });
+    }
+
+    const [existing] = await db.promise().execute(
+      `SELECT id
+       FROM year_plan_lands
+       WHERE LOWER(plantation) = ?
+       AND LOWER(land_name) = ?
+       LIMIT 1`,
+      [cleanPlantation, cleanLandName.toLowerCase()]
+    );
+
+    if (existing.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This land is already registered under this plantation."
+      });
+    }
+
+    const [result] = await db.promise().execute(
+      `INSERT INTO year_plan_lands
+       (plantation, land_name, extent, created_by)
+       VALUES (?, ?, ?, ?)`,
+      [
+        cleanPlantation,
+        cleanLandName,
+        landExtent,
+        req.user.id
+      ]
+    );
+
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "CREATE",
+      module: "Year Plan Lands",
+      recordId: result.insertId,
+      description: `Registered land ${cleanLandName} under ${cleanPlantation}`
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Land registered successfully.",
+      land: {
+        id: result.insertId,
+        plantation: cleanPlantation,
+        land_name: cleanLandName,
+        extent: landExtent
+      }
+    });
+
+  } catch (error) {
+    console.error("Register Year Plan land error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to register land."
+    });
+  }
+});
+
+
+// Update a registered land
+app.put("/year-plan/lands/:id", verifyToken, async (req, res) => {
+  try {
+    const landId = Number(req.params.id);
+    const { land_name, extent } = req.body;
+
+    const cleanLandName =
+      typeof land_name === "string" ? land_name.trim() : "";
+
+    const landExtent = Number(extent);
+
+    if (
+      !Number.isInteger(landId) ||
+      landId <= 0 ||
+      !cleanLandName ||
+      cleanLandName.length > 255 ||
+      !Number.isFinite(landExtent) ||
+      landExtent <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid land name and extent."
+      });
+    }
+
+    const [existingLand] = await db.promise().execute(
+      "SELECT id, plantation FROM year_plan_lands WHERE id = ?",
+      [landId]
+    );
+
+    if (existingLand.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Land not found."
+      });
+    }
+
+    const plantation = existingLand[0].plantation;
+
+    const [duplicate] = await db.promise().execute(
+      `SELECT id
+       FROM year_plan_lands
+       WHERE LOWER(plantation) = LOWER(?)
+       AND LOWER(land_name) = LOWER(?)
+       AND id != ?
+       LIMIT 1`,
+      [plantation, cleanLandName, landId]
+    );
+
+    if (duplicate.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Another land with this name already exists."
+      });
+    }
+
+    await db.promise().execute(
+      `UPDATE year_plan_lands
+       SET land_name = ?, extent = ?
+       WHERE id = ?`,
+      [cleanLandName, landExtent, landId]
+    );
+
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "UPDATE",
+      module: "Year Plan Lands",
+      recordId: landId,
+      description: `Updated land ${cleanLandName} under ${plantation}`
+    });
+
+    return res.json({
+      success: true,
+      message: "Land updated successfully."
+    });
+
+  } catch (error) {
+    console.error("Update Year Plan land error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update land."
+    });
+  }
+});
+
+
+// Delete a registered land
+app.delete("/year-plan/lands/:id", verifyToken, async (req, res) => {
+  try {
+    const landId = Number(req.params.id);
+
+    if (!Number.isInteger(landId) || landId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid land ID."
+      });
+    }
+
+    const [lands] = await db.promise().execute(
+      `SELECT id, land_name, plantation
+       FROM year_plan_lands
+       WHERE id = ?`,
+      [landId]
+    );
+
+    if (lands.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Land not found."
+      });
+    }
+
+    const [[taskCount]] = await db.promise().execute(
+      `SELECT COUNT(*) AS total
+       FROM year_plan_tasks
+       WHERE land_id = ?`,
+      [landId]
+    );
+
+    if (Number(taskCount.total) > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This land cannot be deleted because Year Plan tasks are linked to it."
+      });
+    }
+
+    await db.promise().execute(
+      "DELETE FROM year_plan_lands WHERE id = ?",
+      [landId]
+    );
+
+    await safeLogActivity({
+      userId: req.user.id,
+      username: req.user.username,
+      action: "DELETE",
+      module: "Year Plan Lands",
+      recordId: landId,
+      description: `Deleted land ${lands[0].land_name} under ${lands[0].plantation}`
+    });
+
+    return res.json({
+      success: true,
+      message: "Land deleted successfully."
+    });
+
+  } catch (error) {
+    console.error("Delete Year Plan land error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to delete land."
+    });
+  }
+});
 
 // ================= YEAR PLAN API =================
 
-// Get all tasks for a selected year
+
+// Get Year Plan tasks for a selected year and plantation
 app.get("/year-plan/:year", verifyToken, async (req, res) => {
   try {
     const year = Number(req.params.year);
+
+    const plantation = req.query.plantation
+      ? String(req.query.plantation).trim().toLowerCase()
+      : null;
 
     if (!Number.isInteger(year) || year < 2000 || year > 2100) {
       return res.status(400).json({
@@ -8639,12 +8912,33 @@ app.get("/year-plan/:year", verifyToken, async (req, res) => {
       });
     }
 
+    if (
+      plantation &&
+      !["nirmalani", "ingurupaththala"].includes(plantation)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid plantation."
+      });
+    }
+
     const [tasks] = await db.promise().execute(
-      `SELECT *
-       FROM year_plan_tasks
-       WHERE plan_year = ?
-       ORDER BY month ASC, id ASC`,
-      [year]
+      `SELECT
+          t.*,
+          l.land_name,
+          l.extent AS land_extent,
+          l.plantation AS land_plantation
+       FROM year_plan_tasks t
+       LEFT JOIN year_plan_lands l
+          ON t.land_id = l.id
+       WHERE t.plan_year = ?
+         AND (
+           ? IS NULL
+           OR LOWER(l.plantation) = ?
+           OR t.land_id IS NULL
+         )
+       ORDER BY t.month ASC, t.id ASC`,
+      [year, plantation, plantation]
     );
 
     return res.status(200).json({
@@ -8662,15 +8956,15 @@ app.get("/year-plan/:year", verifyToken, async (req, res) => {
   }
 });
 
-
 // Add a new Year Plan task
 app.post("/year-plan", verifyToken, async (req, res) => {
   try {
-    const { plan_year, month, task } = req.body;
+    const { plan_year, month, task, land_id } = req.body;
 
     const year = Number(plan_year);
     const monthNumber = Number(month);
     const taskText = typeof task === "string" ? task.trim() : "";
+    const landId = Number(land_id);
 
     if (
       !Number.isInteger(year) ||
@@ -8679,22 +8973,38 @@ app.post("/year-plan", verifyToken, async (req, res) => {
       !Number.isInteger(monthNumber) ||
       monthNumber < 1 ||
       monthNumber > 12 ||
-      !taskText
+      !taskText ||
+      !Number.isInteger(landId) ||
+      landId <= 0
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a valid year, month and task."
+        message: "Please provide a valid year, month, task and land."
+      });
+    }
+
+    // Verify that the selected land exists
+    const [lands] = await db.promise().execute(
+      `SELECT id FROM year_plan_lands WHERE id = ? LIMIT 1`,
+      [landId]
+    );
+
+    if (lands.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Selected land was not found."
       });
     }
 
     const [result] = await db.promise().execute(
       `INSERT INTO year_plan_tasks
-       (plan_year, month, task, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?)`,
+       (plan_year, month, task, land_id, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
       [
         year,
         monthNumber,
         taskText,
+        landId,
         req.user.id,
         req.user.id
       ]
@@ -8707,7 +9017,8 @@ app.post("/year-plan", verifyToken, async (req, res) => {
         id: result.insertId,
         plan_year: year,
         month: monthNumber,
-        task: taskText
+        task: taskText,
+        land_id: landId
       }
     });
 
@@ -8720,7 +9031,6 @@ app.post("/year-plan", verifyToken, async (req, res) => {
     });
   }
 });
-
 
 // Update an existing Year Plan task
 app.put("/year-plan/:id", verifyToken, async (req, res) => {
