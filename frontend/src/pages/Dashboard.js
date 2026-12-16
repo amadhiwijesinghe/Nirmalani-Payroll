@@ -190,7 +190,7 @@ const fetchYearPlan = async () => {
     const token = localStorage.getItem("token");
 
     const response = await axios.get(
-      `${API}/year-plan/${currentYear}`,
+      `${API}/year-plan/${currentYear}?plantation=${encodeURIComponent(plantation)}`,
       {
         headers: {
           Authorization: `Bearer ${token}`
@@ -214,8 +214,10 @@ const fetchYearPlan = async () => {
 };
 
 useEffect(() => {
-  fetchYearPlan();
-}, []);
+  if (plantation) {
+    fetchYearPlan();
+  }
+}, [plantation]);
 
 const handleTaskCompletion = async (taskId, isCompleted) => {
   try {
@@ -582,53 +584,105 @@ const planProgress =
           }
         }}
       />
+      <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {currentMonthTasks.map((task) => {
+          const isCompleted = Boolean(Number(task.is_completed));
 
-      <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
-        {currentMonthTasks.map((task) => (
-          <Box
-            key={task.id}
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-              p: 1,
-              borderRadius: 2,
-              background: "rgba(255,255,255,0.04)"
-            }}
-          >
-            <Checkbox
-              checked={Boolean(Number(task.is_completed))}
-              onChange={(e) =>
-                handleTaskCompletion(task.id, e.target.checked)
-              }
+          return (
+            <Box
+              key={task.id}
               sx={{
-                color: "#64748b",
-                "&.Mui-checked": { color: "#22c55e" }
-              }}
-            />
-
-            <Typography
-              sx={{
-                flex: 1,
-                color: task.is_completed ? "#94a3b8" : "#e2e8f0",
-                textDecoration: task.is_completed ? "line-through" : "none"
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 1.5,
+                p: 2,
+                borderRadius: 3,
+                background: "rgba(255,255,255,0.045)",
+                border: "1px solid rgba(255,255,255,0.07)",
+                transition: "0.2s ease",
+                "&:hover": {
+                  background: "rgba(255,255,255,0.07)",
+                  borderColor: "rgba(34,197,94,0.3)"
+                }
               }}
             >
-              {task.task}
-            </Typography>
+              <Checkbox
+                checked={isCompleted}
+                onChange={(e) =>
+                  handleTaskCompletion(task.id, e.target.checked)
+                }
+                sx={{
+                  p: 0.5,
+                  mt: -0.3,
+                  color: "#64748b",
+                  "&.Mui-checked": {
+                    color: "#22c55e"
+                  }
+                }}
+              />
 
-            <Typography
-              sx={{
-                color: task.is_completed ? "#22c55e" : "#fbbf24",
-                fontSize: "0.75rem",
-                fontWeight: 700
-              }}
-            >
-              {Boolean(Number(task.is_completed)) ? "Completed" : "Pending"}
-            </Typography>
-          </Box>
-        ))}
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography
+                  sx={{
+                    color: isCompleted ? "#94a3b8" : "#ffffff",
+                    fontWeight: 700,
+                    fontSize: "0.95rem",
+                    textDecoration: isCompleted ? "line-through" : "none",
+                    overflowWrap: "anywhere"
+                  }}
+                >
+                  {task.task}
+                </Typography>
+
+                {task.land_name && (
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 0.7,
+                      mt: 1
+                    }}
+                  >
+                    <Typography sx={{ color: "#60a5fa", fontSize: "0.8rem" }}>
+                      📍 {task.land_name}
+                    </Typography>
+
+                    {task.land_extent && (
+                      <Typography sx={{ color: "#94a3b8", fontSize: "0.8rem" }}>
+                        • {task.land_extent} Acres
+                      </Typography>
+                    )}
+                  </Box>
+                )}
+              </Box>
+
+              <Box
+                sx={{
+                  px: 1.2,
+                  py: 0.5,
+                  borderRadius: 5,
+                  background: isCompleted
+                    ? "rgba(34,197,94,0.12)"
+                    : "rgba(251,191,36,0.12)",
+                  flexShrink: 0
+                }}
+              >
+                <Typography
+                  sx={{
+                    color: isCompleted ? "#4ade80" : "#fbbf24",
+                    fontSize: "0.7rem",
+                    fontWeight: 800
+                  }}
+                >
+                  {isCompleted ? "Completed" : "Pending"}
+                </Typography>
+              </Box>
+            </Box>
+          );
+        })}
       </Box>
+
     </>
   )}
 </ResponsiveCard>

@@ -362,7 +362,10 @@ if (!isLoggedIn) {
                   exit={{ opacity: 0, x: -80 }}
                   transition={{ duration: 0.4 }}
                 >
-                  <YearPlan setPage={setPage} />
+                  <YearPlan
+                    setPage={setPage}
+                    plantation={plantation}
+                />
                 </motion.div>
               )}
 

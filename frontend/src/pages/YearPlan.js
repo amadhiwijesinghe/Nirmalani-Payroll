@@ -45,7 +45,7 @@ const months = [
   "September", "October", "November", "December"
 ];
 
-export default function YearPlan({ setPage }) {
+export default function YearPlan({ setPage, plantation }) {
   const currentYear = dayjs().year();
   const currentMonth = dayjs().month() + 1;
 
@@ -65,6 +65,45 @@ export default function YearPlan({ setPage }) {
   const [reports, setReports] = useState([]);
   const [loadingReports, setLoadingReports] = useState(false);
 
+  // Land Management
+const [lands, setLands] = useState([]);
+const [loadingLands, setLoadingLands] = useState(false);
+
+const [openLandDialog, setOpenLandDialog] = useState(false);
+const [openManageLands, setOpenManageLands] = useState(false);
+const [selectedLandId, setSelectedLandId] = useState("");
+
+const [newLand, setNewLand] = useState({
+  plantation: "",
+  land_name: "",
+  extent: ""
+});
+
+const [savingLand, setSavingLand] = useState(false);
+const [editingLand, setEditingLand] = useState(null);
+const [updatingLand, setUpdatingLand] = useState(false);
+
+const fetchLands = async () => {
+  try {
+    setLoadingLands(true);
+
+    const token = localStorage.getItem("token");
+
+    const response = await axios.get(`${API}/year-plan/lands`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    setLands(response.data.lands || []);
+
+  } catch (error) {
+    console.error("Error fetching registered lands:", error);
+  } finally {
+    setLoadingLands(false);
+  }
+};
+
   const fetchTasks = async () => {
     try {
       setLoading(true);
@@ -72,7 +111,7 @@ export default function YearPlan({ setPage }) {
       const token = localStorage.getItem("token");
 
       const response = await axios.get(
-        `${API}/year-plan/${selectedYear}`,
+        `${API}/year-plan/${selectedYear}?plantation=${encodeURIComponent(plantation)}`,
         {
           headers: {
             Authorization: `Bearer ${token}`
@@ -159,10 +198,188 @@ const handleGeneratePDF = async () => {
   }
 };
 
+const handleRegisterLand = async () => {
+    if (
+        !plantation ||
+        !newLand.land_name.trim() ||
+        !newLand.extent ||
+        Number(newLand.extent) <= 0
+    ) {
+        alert("Please enter all land details correctly.");
+        return;
+    }
+
+    try {
+        setSavingLand(true);
+
+        const token = localStorage.getItem("token");
+
+        await axios.post(
+            `${API}/year-plan/lands`,
+            {
+                plantation: plantation,
+                land_name: newLand.land_name.trim(),
+                extent: Number(newLand.extent)
+            },
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        alert("Land registered successfully!");
+
+        setNewLand({
+            plantation: "",
+            land_name: "",
+            extent: ""
+        });
+
+        setOpenLandDialog(false);
+
+        await fetchLands();
+
+    } catch (error) {
+        console.error(
+            "Register land error:",
+            error.response?.data || error
+        );
+
+        alert(
+            error.response?.data?.message ||
+            "Unable to register land."
+        );
+    } finally {
+        setSavingLand(false);
+    }
+};
+
+const handleCloseLandDialog = () => {
+  setOpenLandDialog(false);
+  setEditingLand(null);
+
+  setNewLand({
+    plantation: "",
+    land_name: "",
+    extent: ""
+  });
+};
+
+const handleEditLand = (land) => {
+  setEditingLand(land);
+
+  setNewLand({
+    plantation: land.plantation,
+    land_name: land.land_name,
+    extent: land.extent
+  });
+};
+
+const handleUpdateLand = async () => {
+  if (
+    !editingLand ||
+    !newLand.land_name.trim() ||
+    !newLand.extent ||
+    Number(newLand.extent) <= 0
+  ) {
+    alert("Please enter valid land details.");
+    return;
+  }
+
+  try {
+    setUpdatingLand(true);
+
+    const token = localStorage.getItem("token");
+
+    await axios.put(
+      `${API}/year-plan/lands/${editingLand.id}`,
+      {
+        land_name: newLand.land_name.trim(),
+        extent: Number(newLand.extent)
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    alert("Land updated successfully!");
+
+    setEditingLand(null);
+
+    setNewLand({
+      plantation: "",
+      land_name: "",
+      extent: ""
+    });
+
+    setOpenLandDialog(false);
+
+    await fetchLands();
+
+  } catch (error) {
+    console.error(
+      "Update land error:",
+      error.response?.data || error
+    );
+
+    alert(
+      error.response?.data?.message ||
+      "Unable to update land."
+    );
+  } finally {
+    setUpdatingLand(false);
+  }
+};
+
+const handleDeleteLand = async (land) => {
+  const confirmed = window.confirm(
+    `Are you sure you want to delete "${land.land_name}"?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const token = localStorage.getItem("token");
+
+    await axios.delete(
+      `${API}/year-plan/lands/${land.id}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    alert("Land deleted successfully!");
+
+    await fetchLands();
+
+  } catch (error) {
+    console.error(
+      "Delete land error:",
+      error.response?.data || error
+    );
+
+    alert(
+      error.response?.data?.message ||
+      "Unable to delete land."
+    );
+  }
+};
+
 const handleAddTask = async () => {
   const validTasks = newTasks
+  
     .map(task => task.trim())
     .filter(task => task !== "");
+
+  if (!selectedLandId) {
+    alert("Please select a land.");
+    return;
+    }
 
   if (validTasks.length === 0) {
     alert("Please enter at least one task.");
@@ -181,8 +398,9 @@ const handleAddTask = async () => {
           {
             plan_year: selectedYear,
             month: selectedMonth,
-            task: task
-          },
+            task: task,
+            land_id: Number(selectedLandId)
+        },
           {
             headers: {
               Authorization: `Bearer ${token}`
@@ -308,7 +526,8 @@ const handleDeleteTask = async (taskId) => {
   useEffect(() => {
     fetchTasks();
     fetchReports();
-    }, [selectedYear]);
+    fetchLands();
+  }, [selectedYear, plantation]);
 
   const selectedMonthTasks = tasks.filter(
     task => Number(task.month) === selectedMonth
@@ -557,6 +776,58 @@ const handleDeleteTask = async (taskId) => {
             </Typography>
         </Box>
 
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 1.5,
+            width: { xs: "100%", sm: "auto" }
+          }}
+        >
+        
+        <Button
+          variant="outlined"
+          startIcon={<AddIcon />}
+          onClick={() => setOpenLandDialog(true)}
+          sx={{
+              borderColor: "#4ade80",
+              color: "#4ade80",
+              borderRadius: 2,
+              px: 2.5,
+              py: 1,
+              textTransform: "none",
+              fontWeight: 700,
+              "&:hover": {
+                  borderColor: "#22c55e",
+                  background: "rgba(34, 197, 94, 0.08)"
+              }
+          }}
+      >
+          Register Land
+      </Button>
+
+      <Button
+        variant="outlined"
+        startIcon={<VisibilityIcon />}
+        onClick={() => setOpenManageLands(true)}
+        sx={{
+          borderColor: "#60a5fa",
+          color: "#60a5fa",
+          borderRadius: 2,
+          px: 2.5,
+          py: 1,
+          textTransform: "none",
+          fontWeight: 700,
+          "&:hover": {
+            borderColor: "#3b82f6",
+            background: "rgba(59, 130, 246, 0.08)"
+          }
+        }}
+      >
+        Manage Lands
+      </Button>
+
         <Button
             variant="contained"
             startIcon={<AddIcon />}
@@ -575,6 +846,7 @@ const handleDeleteTask = async (taskId) => {
         >
             Add Task
         </Button>
+        </Box>
         </Box>
 
         
@@ -728,6 +1000,23 @@ const handleDeleteTask = async (taskId) => {
             {index + 1}. {task.task}
           </Typography>
 
+          {task.land_name && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: "#60a5fa",
+                display: "block",
+                mt: 0.5,
+                fontWeight: 600
+              }}
+            >
+              Land: {task.land_name}
+              {task.land_extent
+                ? ` • ${task.land_extent} Acres`
+                : ""}
+            </Typography>
+          )}
+
           <Typography
             variant="caption"
             sx={{
@@ -773,6 +1062,189 @@ const handleDeleteTask = async (taskId) => {
 
     </Box>
 
+    {/* MANAGE LANDS DIALOG */}
+    <Dialog
+      open={openManageLands}
+      onClose={() => setOpenManageLands(false)}
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle>
+        Manage Registered Lands
+
+        <IconButton
+          onClick={() => setOpenManageLands(false)}
+          sx={{ position: "absolute", right: 8, top: 8 }}
+        >
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent>
+        {loadingLands ? (
+          <Box display="flex" justifyContent="center" p={3}>
+            <CircularProgress />
+          </Box>
+        ) : lands.filter(
+          land =>
+            land.plantation?.toLowerCase() ===
+            plantation?.toLowerCase()
+        ).length === 0 ? (
+          <Typography color="text.secondary">
+            No lands have been registered for this plantation.
+          </Typography>
+        ) : (
+          lands
+            .filter(
+              land =>
+                land.plantation?.toLowerCase() ===
+                plantation?.toLowerCase()
+            )
+            .map(land => (
+              <Paper
+                key={land.id}
+                sx={{
+                  p: 2,
+                  mb: 1.5,
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 2
+                }}
+              >
+                <Box
+                  display="flex"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  gap={2}
+                >
+                  <Box>
+                    <Typography fontWeight={700}>
+                      {land.land_name}
+                    </Typography>
+
+                    <Typography variant="body2" color="text.secondary">
+                      {land.extent} Acres
+                    </Typography>
+                  </Box>
+
+                  <Box display="flex" gap={0.5}>
+                    <IconButton
+                      color="primary"
+                      onClick={() => {
+                        handleEditLand(land);
+                        setOpenManageLands(false);
+                        setOpenLandDialog(true);
+                      }}
+                    >
+                      <EditIcon />
+                    </IconButton>
+
+                    <IconButton
+                      color="error"
+                      onClick={() => handleDeleteLand(land)}
+                    >
+                      <DeleteIcon />
+                    </IconButton>
+                  </Box>
+                </Box>
+              </Paper>
+            ))
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={() => setOpenManageLands(false)}>
+          Close
+        </Button>
+      </DialogActions>
+    </Dialog>
+
+    {/* REGISTER LAND DIALOG */}
+    <Dialog
+        open={openLandDialog}
+        onClose={handleCloseLandDialog}
+        fullWidth
+        maxWidth="sm"
+    >
+        <DialogTitle>
+            {editingLand ? "Edit Land Details" : "Register New Land"}
+
+            <IconButton
+                onClick={handleCloseLandDialog}
+                sx={{ position: "absolute", right: 8, top: 8 }}
+            >
+                <CloseIcon />
+            </IconButton>
+        </DialogTitle>
+
+        <DialogContent>
+
+            <TextField
+                fullWidth
+                label="Land Name"
+                placeholder="e.g. Bangalakanda"
+                value={newLand.land_name}
+                onChange={(e) =>
+                    setNewLand({
+                        ...newLand,
+                        land_name: e.target.value
+                    })
+                }
+                sx={{ mb: 2 }}
+            />
+
+            <TextField
+                fullWidth
+                type="number"
+                label="Land Extent (Acres)"
+                placeholder="e.g. 1.5"
+                value={newLand.extent}
+                onChange={(e) =>
+                    setNewLand({
+                        ...newLand,
+                        extent: e.target.value
+                    })
+                }
+                inputProps={{ min: 0.01, step: 0.01 }}
+            />
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2 }}>
+          <Button
+            onClick={handleCloseLandDialog}
+            color="inherit"
+          >
+            Cancel
+          </Button>
+
+          <Button
+              variant="contained"
+              onClick={editingLand ? handleUpdateLand : handleRegisterLand}
+              disabled={
+                savingLand ||
+                updatingLand ||
+                !plantation ||
+                !newLand.land_name.trim() ||
+                !newLand.extent ||
+                Number(newLand.extent) <= 0
+              }
+              sx={{
+                  background: "#16a34a",
+                  "&:hover": {
+                      background: "#15803d"
+                  }
+              }}
+          >
+              {updatingLand
+                ? "Updating..."
+                : savingLand
+                ? "Registering..."
+                : editingLand
+                ? "Update Land"
+                : "Save Land"}
+          </Button>
+      </DialogActions>
+    </Dialog>
+
     {/* ADD TASK DIALOG */}
     <Dialog
       open={openTaskDialog}
@@ -792,7 +1264,30 @@ const handleDeleteTask = async (taskId) => {
       </DialogTitle>
 
       <DialogContent>
-        {newTasks.map((task, index) => (
+
+    <FormControl fullWidth sx={{ mt: 1, mb: 3 }}>
+        <InputLabel>Select Land</InputLabel>
+
+        <Select
+            value={selectedLandId}
+            label="Select Land"
+            onChange={(e) => setSelectedLandId(e.target.value)}
+        >
+            {lands
+                .filter(
+                    land =>
+                        land.plantation?.toLowerCase() ===
+                        plantation?.toLowerCase()
+                )
+                .map(land => (
+                    <MenuItem key={land.id} value={String(land.id)}>
+                        {land.land_name} ({land.extent} Acres)
+                    </MenuItem>
+                ))}
+        </Select>
+    </FormControl>
+
+    {newTasks.map((task, index) => (
             <Box
             key={index}
             display="flex"
