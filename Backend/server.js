@@ -8679,11 +8679,12 @@ app.post("/year-plan/lands", verifyToken, async (req, res) => {
 
     const [existing] = await db.promise().execute(
       `SELECT id
-       FROM year_plan_lands
-       WHERE LOWER(plantation) = ?
-       AND LOWER(land_name) = ?
-       LIMIT 1`,
-      [cleanPlantation, cleanLandName.toLowerCase()]
+      FROM year_plan_lands
+      WHERE LOWER(plantation) = ?
+      AND LOWER(land_name) = ?
+      AND extent = ?
+      LIMIT 1`,
+      [cleanPlantation, cleanLandName.toLowerCase(), landExtent]
     );
 
     if (existing.length > 0) {
