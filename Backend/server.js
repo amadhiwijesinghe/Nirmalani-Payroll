@@ -3,6 +3,11 @@ const express = require("express");
 const cors = require("cors");
 const mysql = require("mysql2");
 const multer = require("multer");
+const cloudinary = require("cloudinary").v2;
+
+cloudinary.config({
+  secure: true
+});
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
@@ -68,6 +73,40 @@ async function getSignedS3Url(key) {
   );
 
   return url;
+}
+
+// Upload files to Cloudinary
+function uploadToCloudinary(file, folder = "expenditure") {
+  return new Promise((resolve, reject) => {
+    const isPdf = file.mimetype === "application/pdf";
+
+    const baseName = path.parse(file.originalname).name
+      .replace(/\s+/g, "_");
+
+    const publicId = `${Date.now()}-${baseName}`;
+
+    const uploadOptions = {
+      folder,
+      public_id: isPdf ? `${publicId}.pdf` : publicId,
+      resource_type: isPdf ? "raw" : "image"
+    };
+
+    const uploadStream = cloudinary.uploader.upload_stream(
+      uploadOptions,
+      (error, result) => {
+        if (error) {
+          return reject(error);
+        }
+
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id
+        });
+      }
+    );
+
+    uploadStream.end(file.buffer);
+  });
 }
 
 app.use(cors({
@@ -6315,17 +6354,23 @@ app.get("/expenditure", verifyToken, async (req, res) => {
 
                   .map(async (photo) => {
 
+                    // New Cloudinary uploads
+                    if (photo.startsWith("https://res.cloudinary.com/")) {
+                      return {
+                        key: photo,
+                        url: photo
+                      };
+                    }
+
                     // Old local uploads
                     if (!photo.startsWith("expenditure/")) {
-
                       return {
                         key: photo,
                         url: null
                       };
-
                     }
 
-                    // New S3 uploads
+                    // Existing AWS S3 uploads
                     return {
                       key: photo,
                       url: await getSignedS3Url(photo)
@@ -6365,15 +6410,16 @@ app.post(
 
         for (const file of req.files) {
 
-          console.log("Uploading file:", file.originalname);
+          console.log("Uploading file to Cloudinary:", file.originalname);
 
-          const key = await uploadToS3(file);
+          const uploadedFile = await uploadToCloudinary(
+            file,
+            "nirmalani/expenditure"
+          );
 
-          console.log("Returned key:", key);
+          console.log("Uploaded successfully to Cloudinary");
 
-          console.log("Uploaded successfully. S3 key:", key);
-
-          photos.push(key);
+          photos.push(uploadedFile.url);
 
         }
 
@@ -6527,12 +6573,17 @@ app.put(
 
         const newPhotos = [];
 
-          if (req.files) {
-            for (const file of req.files) {
-              const key = await uploadToS3(file);
-              newPhotos.push(key);
-            }
+        if (req.files) {
+          for (const file of req.files) {
+
+            const uploadedFile = await uploadToCloudinary(
+              file,
+              "nirmalani/expenditure"
+            );
+
+            newPhotos.push(uploadedFile.url);
           }
+        }
 
         const allPhotos = [
           ...existingPhotos,
@@ -9333,25 +9384,27 @@ app.post("/year-plan/:year/pdf", verifyToken, async (req, res) => {
     await browser.close();
     browser = null;
 
-    // Upload PDF to AWS S3
+    // Upload PDF to Cloudinary
     const fileName = `Year-Plan-${year}.pdf`;
 
-    const s3Key = await uploadToS3({
+    const uploadedFile = await uploadToCloudinary({
       originalname: fileName,
       mimetype: "application/pdf",
       buffer: Buffer.from(pdfBuffer)
-    }, "year-plans");
+    }, "nirmalani/year-plans");
+
+    const cloudinaryUrl = uploadedFile.url;
 
     // Save report details in MySQL
     const [result] = await db.promise().execute(
       `INSERT INTO year_plan_reports
        (plan_year, file_name, s3_key, created_by)
        VALUES (?, ?, ?, ?)`,
-      [year, fileName, s3Key, req.user.id]
+      [year, fileName, cloudinaryUrl, req.user.id]
     );
 
     // Create a temporary download link
-    const downloadUrl = await getSignedS3Url(s3Key);
+    const downloadUrl = cloudinaryUrl;
 
     await safeLogActivity({
       userId: req.user.id,
@@ -9408,14 +9461,19 @@ app.get("/year-plan/:year/reports", verifyToken, async (req, res) => {
       [year]
     );
 
-    // Generate a temporary download link for each saved PDF
+    // Generate download links for Cloudinary and existing AWS reports
     const reportsWithLinks = await Promise.all(
       reports.map(async (report) => ({
         id: report.id,
         plan_year: report.plan_year,
         file_name: report.file_name,
         created_at: report.created_at,
-        download_url: await getSignedS3Url(report.s3_key)
+
+        download_url: report.s3_key.startsWith(
+          "https://res.cloudinary.com/"
+        )
+          ? report.s3_key
+          : await getSignedS3Url(report.s3_key)
       }))
     );
 
